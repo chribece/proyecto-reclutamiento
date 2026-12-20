@@ -28,10 +28,9 @@ gunicorn==21.2.0
 python-dotenv==1.0.1
 
 # PDF Generation (for reports)
+# NOTA: Pillow llega como dependencia transitiva de reportlab (pillow>=9.0.0).
+# No se declara explícitamente porque ningún módulo del proyecto importa PIL.
 reportlab==4.4.10
-
-# Image Processing (for uploads)
-Pillow==12.1.1
 
 # Additional Utilities
 click==8.3.1

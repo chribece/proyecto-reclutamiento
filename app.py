@@ -12,35 +12,8 @@ from datetime import datetime
 import os
 from functools import wraps
 
-# Fix de emergencia para autenticación
-try:
-    from emergency_auth_fix import emergency_auth_fix
-    print(" Ejecutando fix de emergencia para autenticación...")
-    emergency_auth_fix()
-    print(" Fix de autenticación completado")
-except Exception as e:
-    print(f" Error en fix de autenticación: {e}")
-
 app = Flask(__name__)
 app.config.from_object(Config)
-
-# Inicialización automática para producción (Render)
-# Simplificado para evitar errores en health check
-if os.environ.get('FLASK_ENV') == 'production' and os.environ.get('RENDER'):
-    try:
-        import threading
-        def init_thread():
-            try:
-                from init_produccion import inicializar_produccion
-                inicializar_produccion()
-                print("✅ Producción inicializada")
-            except Exception as e:
-                print(f"⚠️ Error en inicialización: {e}")
-        
-        # Inicializar en thread separado para no bloquear el inicio
-        threading.Thread(target=init_thread, daemon=True).start()
-    except Exception as e:
-        print(f"⚠️ Error configurando inicialización: {e}")
 
 # Migración automática: agregar fecha_actualizacion a postulaciones si no existe
 def migrar_fecha_actualizacion():
@@ -1581,84 +1554,6 @@ def crear_usuario_admin():
     
     return render_template('admin/usuarios_crear.html', form=form)
 # ============ HEALTH CHECK PARA RENDER ============
-@app.route('/debug/auth')
-def debug_auth_endpoint():
-    """Endpoint de diagnóstico para autenticación"""
-    try:
-        from datetime import datetime
-        from database import db, get_db_type
-        from models import Usuario
-        
-        debug_info = {
-            'timestamp': datetime.now().isoformat(),
-            'db_type': get_db_type(),
-            'connection_test': False,
-            'users_count': 0,
-            'roles_count': 0,
-            'admin_user': None,
-            'error': None
-        }
-        
-        # Probar conexión
-        try:
-            with db.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT 1 as test, NOW() as tiempo")
-                result = cursor.fetchone()
-                debug_info['connection_test'] = True
-                debug_info['connection_result'] = str(result)
-        except Exception as e:
-            debug_info['error'] = f"Connection error: {str(e)}"
-            return jsonify(debug_info)
-        
-        # Contar usuarios
-        try:
-            with db.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT COUNT(*) as count FROM usuarios")
-                result = cursor.fetchone()
-                debug_info['users_count'] = result['count'] if isinstance(result, dict) else result[0]
-        except Exception as e:
-            debug_info['error'] = f"Users count error: {str(e)}"
-        
-        # Contar roles
-        try:
-            with db.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT COUNT(*) as count FROM roles")
-                result = cursor.fetchone()
-                debug_info['roles_count'] = result['count'] if isinstance(result, dict) else result[0]
-        except Exception as e:
-            debug_info['error'] = f"Roles count error: {str(e)}"
-        
-        # Probar usuario admin
-        try:
-            admin_user = Usuario.get_by_email_or_username('admin@reclutamiento.com')
-            if admin_user:
-                debug_info['admin_user'] = {
-                    'id': admin_user.id_usuario,
-                    'username': admin_user.nombre_usuario,
-                    'email': admin_user.email,
-                    'active': admin_user.activo,
-                    'role': admin_user.rol_nombre,
-                    'password_hash_length': len(admin_user.password_hash) if admin_user.password_hash else 0
-                }
-                
-                # Probar contraseña
-                debug_info['admin_user']['password_check'] = admin_user.check_password('Admin123!')
-            else:
-                debug_info['admin_user'] = 'NOT_FOUND'
-        except Exception as e:
-            debug_info['error'] = f"Admin user error: {str(e)}"
-        
-        return jsonify(debug_info)
-        
-    except Exception as e:
-        return jsonify({
-            'error': f"General error: {str(e)}",
-            'timestamp': datetime.now().isoformat()
-        }), 500
-
 @app.route('/api/health')
 def health_check():
     """Endpoint para verificar que la app está viva (usado por Render)"""

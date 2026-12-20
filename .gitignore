@@ -5,6 +5,7 @@ __pycache__/
 .idea/
 .env
 .env.*
+!.env.example
 *.log
 data/
 output/
@@ -15,3 +16,6 @@ instance/
 *.db
 *.sqlite
 *.sqlite3
+
+# Archivos subidos por usuarios (CVs) — datos personales, fuera del repositorio
+uploads/

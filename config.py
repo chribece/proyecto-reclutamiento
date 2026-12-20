@@ -1,7 +1,15 @@
 import os
+from dotenv import load_dotenv
+
+# Cargar variables de entorno desde .env (si existe) antes de leer os.environ
+load_dotenv()
 
 # Obtener el directorio base del proyecto
 basedir = os.path.abspath(os.path.dirname(__file__))
+
+# Fail-fast: en producción la SECRET_KEY es obligatoria (sin fallback silencioso)
+if os.getenv("FLASK_ENV") == "production" and not os.getenv("SECRET_KEY"):
+    raise Exception("SECRET_KEY is required in production")
 
 # Detectar si tenemos credenciales completas de MySQL
 mysql_configured = all([
@@ -14,8 +22,12 @@ mysql_configured = all([
 # Detectar si tenemos DATABASE_URL (Render PostgreSQL)
 database_url = os.environ.get('DATABASE_URL')
 
+# Normalizar el esquema heredado postgres:// (Heroku/Neon/Supabase) a postgresql://
+if database_url and database_url.startswith('postgres://'):
+    database_url = database_url.replace('postgres://', 'postgresql://', 1)
+
 # Determinar la URI de la base de datos según la configuración
-if database_url and 'postgresql://' in database_url:
+if database_url and database_url.startswith('postgresql://'):
     # Usar PostgreSQL de Render
     SQLALCHEMY_DATABASE_URI = database_url
     SQLALCHEMY_ENGINE_OPTIONS = {
