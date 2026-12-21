@@ -3,12 +3,18 @@ from reportlab.lib.pagesizes import letter, A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch, cm
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.colors import HexColor
 from io import BytesIO
 from datetime import datetime
 from database import db
 from config import Config
+
+
+def _etiqueta_estado(codigo):
+    """Etiqueta legible para un codigo de estado del pipeline (recibido -> Recibido)."""
+    return (codigo or 'recibido').replace('_', ' ').capitalize()
+
 
 class ReportGenerator:
     """Generador de reportes PDF mejorado"""
@@ -67,7 +73,7 @@ class ReportGenerator:
         ])
     
     @staticmethod
-    def generate_candidatos_por_vacante_report(cargo_id=None, cargo_nombre="Todas las Vacantes"):
+    def generate_candidatos_por_vacante_report(id_cargo=None, cargo_nombre="Todas las Vacantes"):
         """
         Genera reporte PDF de candidatos con información esencial
         """
@@ -98,7 +104,7 @@ class ReportGenerator:
         with db.get_connection() as conn:
             cursor = conn.cursor()
             
-            if cargo_id:
+            if id_cargo:
                 # Candidatos postulados a un cargo específico
                 cursor.execute('''
                     SELECT DISTINCT 
@@ -106,11 +112,14 @@ class ReportGenerator:
                         c.nombre,
                         c.apellido,
                         c.email,
-                        c.telefono,
-                        c.nivel_educativo,
                         c.experiencia_anos,
-                        c.direccion_domicilio,
+                        c.direccion,
                         c.disponibilidad,
+                        (SELECT e.nivel_estudio
+                           FROM estudios e
+                          WHERE e.cedula = c.cedula
+                          ORDER BY e.id_estudio DESC
+                          LIMIT 1) AS nivel_estudio,
                         cg.nombre as cargo_nombre,
                         p.estado,
                         p.fecha_postulacion
@@ -119,7 +128,7 @@ class ReportGenerator:
                     INNER JOIN cargos cg ON p.id_cargo = cg.id_cargo
                     WHERE p.id_cargo = %s AND c.activo = TRUE
                     ORDER BY p.fecha_postulacion DESC
-                ''', (cargo_id,))
+                ''', (id_cargo,))
             else:
                 # Todos los candidatos con postulaciones
                 cursor.execute('''
@@ -128,10 +137,14 @@ class ReportGenerator:
                         c.nombre,
                         c.apellido,
                         c.email,
-                        c.nivel_educativo,
                         c.experiencia_anos,
-                        c.direccion_domicilio,
+                        c.direccion,
                         c.disponibilidad,
+                        (SELECT e.nivel_estudio
+                           FROM estudios e
+                          WHERE e.cedula = c.cedula
+                          ORDER BY e.id_estudio DESC
+                          LIMIT 1) AS nivel_estudio,
                         cg.nombre as cargo_nombre,
                         p.estado,
                         p.fecha_postulacion
@@ -161,10 +174,10 @@ class ReportGenerator:
                 cargo = cargo[:17] + "..."
             
             # Estado con formato
-            estado = c['estado'] if c['estado'] else 'Recibido'
+            estado = _etiqueta_estado(c['estado'])
             
             # Educación
-            educacion = c['nivel_educativo'] if c['nivel_educativo'] else 'No especificado'
+            educacion = c['nivel_estudio'] if c['nivel_estudio'] else 'No especificado'
             if len(educacion) > 15:
                 educacion = educacion[:12] + "..."
             
@@ -207,13 +220,13 @@ class ReportGenerator:
         # Contar por nivel educativo
         niveles = {}
         for c in candidatos:
-            nivel = c['nivel_educativo'] if c['nivel_educativo'] else 'No especificado'
+            nivel = c['nivel_estudio'] if c['nivel_estudio'] else 'No especificado'
             niveles[nivel] = niveles.get(nivel, 0) + 1
         
         # Contar por estado de postulación
         estados = {}
         for c in candidatos:
-            estado = c['estado'] if c['estado'] else 'Recibido'
+            estado = _etiqueta_estado(c['estado'])
             estados[estado] = estados.get(estado, 0) + 1
         
         # Tabla de estadísticas
@@ -287,7 +300,8 @@ class ReportGenerator:
             
             # Total de postulaciones
             cursor.execute('SELECT COUNT(*) as total FROM postulaciones')
-            total = cursor.fetchone()['total']
+            total_row = cursor.fetchone()
+            total = total_row['total'] if total_row else 0
             
             # Por estado
             cursor.execute('''
@@ -312,11 +326,13 @@ class ReportGenerator:
             # Tasa de conversión
             cursor.execute('''
                 SELECT 
-                    SUM(CASE WHEN estado = 'Contratado' THEN 1 ELSE 0 END) as contratados,
+                    COALESCE(SUM(CASE WHEN estado = 'contratado' THEN 1 ELSE 0 END), 0) as contratados,
                     COUNT(*) as total
                 FROM postulaciones
             ''')
             conversion = cursor.fetchone()
+            if conversion is None:
+                conversion = {'contratados': 0, 'total': 0}
             tasa = round((conversion['contratados'] / conversion['total'] * 100), 2) if conversion['total'] > 0 else 0
         
         # Tabla: Por Estado
@@ -326,7 +342,7 @@ class ReportGenerator:
         estado_data = [['Estado', 'Cantidad', 'Porcentaje']]
         for row in por_estado:
             porcentaje = round((row['cantidad'] / total * 100), 1) if total > 0 else 0
-            estado_data.append([row['estado'], str(row['cantidad']), f'{porcentaje}%'])
+            estado_data.append([_etiqueta_estado(row['estado']), str(row['cantidad']), f'{porcentaje}%'])
         
         estado_table = Table(estado_data, colWidths=[4*cm, 2*cm, 2*cm])
         estado_table.setStyle(ReportGenerator._get_table_style())

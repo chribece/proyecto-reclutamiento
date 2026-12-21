@@ -28,8 +28,8 @@
                     
                     <form method="POST" action="{{ url_for('reporte_candidatos_pdf') }}">
                         <div class="form-group mb-3">
-                            <label for="cargo_id" class="form-label">Filtrar por Vacante (Opcional)</label>
-                            <select name="cargo_id" id="cargo_id" class="form-control form-select">
+                            <label for="id_cargo" class="form-label">Filtrar por Vacante (Opcional)</label>
+                            <select name="id_cargo" id="id_cargo" class="form-control form-select">
                                 <option value="">Todos los candidatos activos</option>
                                 {% for cargo in cargos %}
                                 <option value="{{ cargo.id_cargo }}">

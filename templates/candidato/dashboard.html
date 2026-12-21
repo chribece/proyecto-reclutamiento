@@ -28,7 +28,7 @@
                 <div class="cargo-details">
                     <div class="detail">
                         <i class="fas fa-map-marker-alt"></i>
-                        <span>{{ cargo.nombre_sucursal or cargo.direccion_domicilio }}</span>
+                        <span>{{ cargo.nombre_sucursal or '—' }}</span>
                     </div>
                     <div class="detail">
                         <i class="fas fa-briefcase"></i>
@@ -44,7 +44,7 @@
             </div>
             
             <div class="cargo-footer">
-                <a href="{{ url_for('postular_a_cargo', cargo_id=cargo.id_cargo) }}" class="btn-postular">
+                <a href="{{ url_for('postular_a_cargo', id_cargo=cargo.id_cargo) }}" class="btn-postular">
                     <i class="fas fa-paper-plane"></i> Postularme
                 </a>
             </div>

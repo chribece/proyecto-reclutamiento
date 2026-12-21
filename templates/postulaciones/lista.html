@@ -25,12 +25,12 @@
         <input type="text" class="form-control" placeholder="Buscar postulaciones..." style="flex: 1;">
         <select class="form-control form-select" style="width: auto;" onchange="window.location.href='?estado='+this.value">
             <option value="">Todos los estados</option>
-            <option value="Recibido" {% if estado_filtro == 'Recibido' %}selected{% endif %}>Recibido</option>
-            <option value="En revision" {% if estado_filtro == 'En revision' %}selected{% endif %}>En revision</option>
-            <option value="Entrevista tecnica" {% if estado_filtro == 'Entrevista tecnica' %}selected{% endif %}>Entrevista tecnica</option>
-            <option value="Entrevista RRHH" {% if estado_filtro == 'Entrevista RRHH' %}selected{% endif %}>Entrevista RRHH</option>
-            <option value="Oferta" {% if estado_filtro == 'Oferta' %}selected{% endif %}>Oferta</option>
-            <option value="Contratado" {% if estado_filtro == 'Contratado' %}selected{% endif %}>Contratado</option>
+            <option value="recibido" {% if estado_filtro == 'recibido' %}selected{% endif %}>Recibido</option>
+            <option value="en_revision" {% if estado_filtro == 'en_revision' %}selected{% endif %}>En revision</option>
+            <option value="entrevista_tecnica" {% if estado_filtro == 'entrevista_tecnica' %}selected{% endif %}>Entrevista tecnica</option>
+            <option value="entrevista_rrhh" {% if estado_filtro == 'entrevista_rrhh' %}selected{% endif %}>Entrevista RRHH</option>
+            <option value="oferta" {% if estado_filtro == 'oferta' %}selected{% endif %}>Oferta</option>
+            <option value="contratado" {% if estado_filtro == 'contratado' %}selected{% endif %}>Contratado</option>
             <option value="Desactivadas" {% if estado_filtro == 'Desactivadas' %}selected{% endif %}>Desactivadas</option>
         </select>
     </div>

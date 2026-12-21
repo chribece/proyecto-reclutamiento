@@ -59,7 +59,6 @@
                     <tr>
                         <td>
                             <strong>{{ candidato.nombre_completo }}</strong>
-                            <br><small style="color: #666;">{{ candidato.nivel_educativo or 'Sin especificar' }}</small>
                         </td>
                         <td>
                             <a href="mailto:{{ candidato.email }}" style="color: var(--color-dark);">
@@ -67,13 +66,7 @@
                             </a>
                         </td>
                         <td>
-                            {% if candidato.telefono %}
-                            <span style="color: var(--color-dark);">
-                                <i class="fas fa-phone"></i> {{ candidato.telefono }}
-                            </span>
-                            {% else %}
-                            <span style="color: #999; font-style: italic;">No registrado</span>
-                            {% endif %}
+                            <span style="color: #999; font-style: italic;">—</span>
                         </td>
                         <td>
                             <a href="{{ url_for('detalle_candidato', cedula=candidato.cedula) }}" 

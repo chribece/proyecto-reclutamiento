@@ -61,18 +61,10 @@
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                     <div class="form-group">
-                        {{ form.telefono.label(class="form-label") }}
-                        {{ form.telefono(class="form-control", id="telefono-input") }}
-                        <div id="telefono-error" class="error-message" style="display: none; color: var(--color-danger); font-size: 0.85rem; margin-top: 0.25rem;"></div>
-                        <small style="color: #666;">Celular ecuatoriano (10 dígitos, ej: 0991234567)</small>
+                        {{ form.direccion.label(class="form-label") }}
+                        {{ form.direccion(class="form-control") }}
                     </div>
-                    <div class="form-group">
-                        {{ form.direccion_domicilio.label(class="form-label") }}
-                        {{ form.direccion_domicilio(class="form-control") }}
-                    </div>
-                </div>
             </div>
 
             <!-- SECCIÓN 2: INFORMACIÓN PROFESIONAL -->
@@ -92,15 +84,9 @@
                     <small style="color: #666;">Separadas por coma</small>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                    <div class="form-group">
-                        {{ form.nivel_educativo.label(class="form-label") }}
-                        {{ form.nivel_educativo(class="form-control form-select") }}
-                    </div>
-                    <div class="form-group">
-                        {{ form.disponibilidad.label(class="form-label") }}
-                        {{ form.disponibilidad(class="form-control form-select") }}
-                    </div>
+                <div class="form-group">
+                    {{ form.disponibilidad.label(class="form-label") }}
+                    {{ form.disponibilidad(class="form-control form-select") }}
                 </div>
 
                 <div class="form-group">

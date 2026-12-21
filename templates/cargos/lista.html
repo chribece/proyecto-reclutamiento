@@ -51,7 +51,7 @@
                         </td>
                         <td>{{ cargo.departamento }}</td>
                         <td>{{ cargo.tipo_contrato }}</td>
-                        <td>{{ cargo.nombre_sucursal or cargo.direccion_domicilio or 'No especificada' }}</td>
+                        <td>{{ cargo.nombre_sucursal or '—' }}</td>
                         <td>
                             {% if cargo.estado == 'Activo' %}
                             <span class="badge" style="background-color: #c8e6c9; color: #2e7d32;">

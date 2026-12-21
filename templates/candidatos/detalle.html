@@ -12,8 +12,7 @@
             </h1>
             <p style="color: #666;">
                 <i class="fas fa-envelope"></i> {{ candidato.email }} |
-                <i class="fas fa-phone"></i> {{ candidato.telefono or 'Teléfono no especificado' }} |
-                <i class="fas fa-map-marker-alt"></i> {{ candidato.direccion_domicilio or 'Dirección no especificada' }}
+                <i class="fas fa-map-marker-alt"></i> {{ candidato.direccion or 'Dirección no especificada' }}
             </p>
         </div>
         <div style="display: flex; gap: 0.5rem;">
@@ -44,7 +43,7 @@
 
                 <div style="margin-bottom: 1.5rem;">
                     <h4 style="color: var(--color-secondary); margin-bottom: 0.5rem;">Educación</h4>
-                    <p><i class="fas fa-graduation-cap"></i> {{ candidato.nivel_educativo or 'No especificado' }}</p>
+                    <p><i class="fas fa-graduation-cap"></i> —</p>
                 </div>
 
                 <div>
@@ -117,11 +116,6 @@
                     <a href="mailto:{{ candidato.email }}" class="btn btn-primary" style="justify-content: center;">
                         <i class="fas fa-envelope"></i> Enviar Email
                     </a>
-                    {% if candidato.telefono %}
-                    <a href="tel:{{ candidato.telefono }}" class="btn btn-success" style="justify-content: center;">
-                        <i class="fas fa-phone"></i> Llamar: {{ candidato.telefono }}
-                    </a>
-                    {% endif %}
                 </div>
             </div>
 

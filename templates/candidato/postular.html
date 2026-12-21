@@ -22,7 +22,7 @@
             </div>
             <div class="resumen-item">
                 <label>Ubicación:</label>
-                <p>{{ cargo.direccion_domicilio }}</p>
+                <p>{{ cargo.nombre_sucursal or '—' }}</p>
             </div>
             {% if cargo.salario_minimo %}
             <div class="resumen-item">
@@ -60,7 +60,7 @@
 
                 <div class="form-group">
                     <label>Dirección</label>
-                    <input type="text" value="{{ candidato.direccion_domicilio or 'No registrada' }}" disabled class="form-control">
+                    <input type="text" value="{{ candidato.direccion or 'No registrada' }}" disabled class="form-control">
                 </div>
             </div>
 
