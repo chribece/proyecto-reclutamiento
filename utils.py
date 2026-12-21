@@ -1,32 +1,7 @@
-from collections import defaultdict, deque, namedtuple
-from typing import List, Dict, Any, Optional, Callable
-from functools import wraps
-from datetime import datetime, timedelta
 import re
-
-# Estructuras de datos optimizadas
-
-class EstadoPipeline:
-    """Máquina de estados para el pipeline de reclutamiento"""
-    
-    @classmethod
-    def get_estados_disponibles(cls) -> List[str]:
-        """Obtener todos los estados disponibles desde la base de datos"""
-        from models import EstadoPipeline as EstadoModel
-        estados = EstadoModel.get_all()
-        return [estado.codigo for estado in estados]
-    
-    @classmethod
-    def puede_transicionar(cls, estado_actual: str, nuevo_estado: str) -> bool:
-        """Verificar si se puede transicionar de un estado a otro"""
-        from models import EstadoPipeline as EstadoModel
-        return EstadoModel.puede_transicionar(estado_actual, nuevo_estado)
-    
-    @classmethod
-    def get_siguientes_estados(cls, estado_actual: str) -> List[str]:
-        """Obtener los siguientes estados válidos"""
-        from models import EstadoPipeline as EstadoModel
-        return EstadoModel.get_siguientes_estados(estado_actual)
+from datetime import datetime
+from functools import wraps
+from typing import Callable, List
 
 
 # Funciones utilitarias
@@ -44,13 +19,13 @@ def calcular_match(candidato_habilidades: List[str], requisitos: List[str]) -> f
     """Calcula porcentaje de match entre habilidades del candidato y requisitos"""
     if not requisitos:
         return 0.0
-    
+
     candidato_set = set(normalizar_texto(h) for h in candidato_habilidades)
     requisitos_set = set(normalizar_texto(r) for r in requisitos)
-    
+
     if not candidato_set:
         return 0.0
-    
+
     matches = candidato_set.intersection(requisitos_set)
     return (len(matches) / len(requisitos_set)) * 100
 
@@ -59,10 +34,10 @@ def formatear_fecha(fecha: datetime) -> str:
     """Formatea fecha de manera amigable"""
     if not fecha:
         return "N/A"
-    
+
     hoy = datetime.now()
     diff = hoy - fecha
-    
+
     if diff.days == 0:
         return "Hoy"
     elif diff.days == 1:
@@ -106,17 +81,10 @@ def timer(func: Callable) -> Callable:
 def memoize(func: Callable) -> Callable:
     """Cache simple para funciones puras"""
     cache = {}
+
     @wraps(func)
     def wrapper(*args):
         if args not in cache:
             cache[args] = func(*args)
         return cache[args]
     return wrapper
-
-
-# Named tuples para estructuras de datos ligeras
-ResumenCandidato = namedtuple('ResumenCandidato', 
-                             ['id', 'nombre', 'match_score', 'estado_postulacion'])
-
-MetricasPipeline = namedtuple('MetricasPipeline',
-                             ['total', 'por_estado', 'tiempo_promedio', 'tasa_conversion'])
