@@ -227,63 +227,6 @@
     </div>
 </div>
 
-<script>
-// Validación de Teléfono - Celular Ecuador (10 dígitos, empieza con 09)
-document.addEventListener('DOMContentLoaded', function() {
-    const telefonoInput = document.getElementById('telefono-input');
-    const telefonoError = document.getElementById('telefono-error');
-    
-    if (telefonoInput) {
-        telefonoInput.addEventListener('input', function(e) {
-            // Eliminar caracteres no numéricos
-            let value = e.target.value.replace(/\D/g, '');
-            
-            // Limitar a 10 dígitos
-            if (value.length > 10) {
-                value = value.substring(0, 10);
-            }
-            
-            e.target.value = value;
-            
-            // Validar en tiempo real
-            if (value.length > 0) {
-                if (value.length < 10) {
-                    telefonoError.textContent = 'El teléfono debe tener 10 dígitos';
-                    telefonoError.style.display = 'block';
-                    e.target.style.borderColor = 'var(--color-danger)';
-                } else if (!value.startsWith('09')) {
-                    telefonoError.textContent = 'El celular ecuatoriano debe empezar con 09';
-                    telefonoError.style.display = 'block';
-                    e.target.style.borderColor = 'var(--color-danger)';
-                } else {
-                    telefonoError.style.display = 'none';
-                    e.target.style.borderColor = '#28a745'; // Verde para válido
-                }
-            } else {
-                telefonoError.style.display = 'none';
-                e.target.style.borderColor = '';
-            }
-        });
-        
-        // Prevenir envío si hay errores
-        const form = document.querySelector('form');
-        if (form) {
-            form.addEventListener('submit', function(e) {
-                if (telefonoInput && telefonoInput.value.length > 0) {
-                    if (telefonoInput.value.length !== 10 || !telefonoInput.value.startsWith('09')) {
-                        telefonoError.textContent = 'Ingrese un celular ecuatoriano válido (10 dígitos, empieza con 09)';
-                        telefonoError.style.display = 'block';
-                        telefonoInput.style.borderColor = 'var(--color-danger)';
-                        e.preventDefault();
-                        alert('Por favor corrija los errores en el formulario antes de enviar.');
-                    }
-                }
-            });
-        }
-    }
-});
-</script>
-
 <style>
 .error-message {
     animation: fadeIn 0.3s ease-in;
