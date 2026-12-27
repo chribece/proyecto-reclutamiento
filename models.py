@@ -1,16 +1,68 @@
-import pymysql
-import sqlite3
-from dataclasses import dataclass, field
-from typing import List, Optional, Dict, Any
-from datetime import datetime, date
 import json
-from database import db
-from werkzeug.security import generate_password_hash, check_password_hash
-from flask_login import UserMixin
+import logging
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any, Dict, List, Optional
 
-def get_active_value():
-    """Obtiene el valor correcto para 'activo' según el tipo de BD"""
-    return 'TRUE' if db.db_type == 'postgresql' else '1'
+import psycopg2
+from flask_login import UserMixin
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from database import db
+
+logger = logging.getLogger(__name__)
+
+
+# Códigos del catálogo cat_estado_postulacion (minúsculas, sin tildes)
+ESTADOS_POSTULACION = (
+    'recibido',
+    'en_revision',
+    'entrevista_tecnica',
+    'entrevista_rrhh',
+    'oferta',
+    'contratado',
+    'rechazado',
+    'descartado',
+)
+
+TRANSICIONES_ESTADO = {
+    'recibido': ('en_revision', 'rechazado', 'descartado'),
+    'en_revision': ('entrevista_tecnica', 'rechazado', 'descartado'),
+    'entrevista_tecnica': ('entrevista_rrhh', 'rechazado', 'descartado'),
+    'entrevista_rrhh': ('oferta', 'rechazado', 'descartado'),
+    'oferta': ('contratado', 'rechazado'),
+    'contratado': (),
+    'rechazado': (),
+    'descartado': (),
+}
+
+
+def _integrity_error(exc: psycopg2.IntegrityError) -> ValueError:
+    """Traduce un IntegrityError de PostgreSQL (por pgcode) a un error de dominio."""
+    code = getattr(exc, 'pgcode', None)
+    diag = getattr(exc, 'diag', None)
+    constraint = getattr(diag, 'constraint_name', None) or ''
+
+    if code == '23505':
+        if 'email' in constraint:
+            return ValueError('El email ya está registrado')
+        return ValueError('El registro ya existe (valor duplicado)')
+    if code == '23503':
+        return ValueError('Referencia inválida: el registro relacionado no existe')
+    if code == '23502':
+        return ValueError('Falta un valor obligatorio')
+    return ValueError('Violación de integridad en la base de datos')
+
+
+def _to_date(value):
+    """Convierte una fecha en texto ISO a date (los drivers devuelven date nativo)."""
+    if value and isinstance(value, str):
+        try:
+            return datetime.strptime(value, '%Y-%m-%d').date()
+        except ValueError:
+            return None
+    return value
+
 
 @dataclass
 class Usuario(UserMixin):
@@ -24,199 +76,151 @@ class Usuario(UserMixin):
     created_at: Optional[datetime] = None
     ultimo_acceso: Optional[datetime] = None
     rol_nombre: str = "candidato"
-    
+
     def get_id(self):
         """Requerido por Flask-Login"""
         return str(self.id_usuario)
-    
+
     @classmethod
-    def from_row(cls, row) -> 'Usuario':
-        """Conversión ultra-simple y robusta"""
-        try:
-            # Manejar tanto diccionarios como tuplas
-            if isinstance(row, dict):
-                return cls(
-                    id_usuario=row.get('id_usuario'),
-                    nombre_usuario=row.get('nombre_usuario', ''),
-                    email=row.get('email', ''),
-                    password_hash=row.get('password_hash', ''),
-                    rol_id=row.get('rol_id', 4),
-                    activo=bool(row.get('activo')) if row.get('activo') is not None else True,
-                    created_at=row.get('created_at'),
-                    ultimo_acceso=row.get('ultimo_acceso'),
-                    rol_nombre=row.get('rol_nombre', 'candidato')
-                )
-            elif isinstance(row, (tuple, list)):
-                return cls(
-                    id_usuario=row[0] if len(row) > 0 else None,
-                    nombre_usuario=row[1] if len(row) > 1 else '',
-                    email=row[2] if len(row) > 2 else '',
-                    password_hash=row[3] if len(row) > 3 else '',
-                    rol_id=row[4] if len(row) > 4 else 4,
-                    activo=bool(row[5]) if len(row) > 5 and row[5] is not None else True,
-                    created_at=row[6] if len(row) > 6 else None,
-                    ultimo_acceso=row[7] if len(row) > 7 else None,
-                    rol_nombre=row[8] if len(row) > 8 else 'candidato'
-                )
-            else:
-                # Valores por defecto si no se puede procesar
-                return cls(
-                    id_usuario=None,
-                    nombre_usuario='',
-                    email='',
-                    password_hash='',
-                    rol_id=4,
-                    activo=True,
-                    created_at=None,
-                    ultimo_acceso=None,
-                    rol_nombre='candidato'
-                )
-        except Exception as e:
-            print(f"Error en from_row: {e}")
-            # Retornar usuario vacío en caso de error
-            return cls(
-                id_usuario=None,
-                nombre_usuario='',
-                email='',
-                password_hash='',
-                rol_id=4,
-                activo=True,
-                created_at=None,
-                ultimo_acceso=None,
-                rol_nombre='candidato'
-            )
-    
+    def from_row(cls, row: Dict) -> 'Usuario':
+        return cls(
+            id_usuario=row.get('id_usuario'),
+            nombre_usuario=row.get('nombre_usuario', ''),
+            email=row.get('email', ''),
+            password_hash=row.get('password_hash', ''),
+            rol_id=row.get('rol_id', 4),
+            activo=bool(row['activo']) if row.get('activo') is not None else True,
+            created_at=row.get('created_at'),
+            ultimo_acceso=row.get('ultimo_acceso'),
+            rol_nombre=row.get('rol_nombre', 'candidato'),
+        )
+
     def set_password(self, password: str):
         """Hash y guarda la contraseña"""
         self.password_hash = generate_password_hash(password, method='pbkdf2:sha256')
-    
+
     def check_password(self, password: str) -> bool:
         """Verifica la contraseña"""
         return check_password_hash(self.password_hash, password)
-    
+
     def save(self) -> int:
-        """Guarda o actualiza el usuario con manejo de duplicados compatible MySQL/SQLite"""
+        """Guarda o actualiza el usuario. Devuelve id_usuario."""
         with db.get_connection() as conn:
             cursor = conn.cursor()
             try:
                 if self.id_usuario:
-                    # Usar valores correctos según tipo de BD
-                    if db.db_type == 'postgresql':
-                        activo_value = 'TRUE' if self.activo else 'FALSE'
-                    else:
-                        activo_value = 1 if self.activo else 0
-                    
-                    cursor.execute(f'''
-                        UPDATE usuarios 
-                        SET nombre_usuario=%s, email=%s, password_hash=%s, 
-                            rol_id=%s, activo={activo_value}, ultimo_acceso=NOW()
-                            WHERE id_usuario=%s
-                    ''', (self.nombre_usuario, self.email, self.password_hash,
-                          self.rol_id, self.id_usuario))
+                    cursor.execute(
+                        '''
+                        UPDATE usuarios
+                           SET nombre_usuario = %s,
+                               email = %s,
+                               password_hash = %s,
+                               rol_id = %s,
+                               activo = %s,
+                               ultimo_acceso = now()
+                         WHERE id_usuario = %s
+                        ''',
+                        (self.nombre_usuario, self.email, self.password_hash,
+                         self.rol_id, self.activo, self.id_usuario),
+                    )
                     return self.id_usuario
-                else:
-                    # Usar valores correctos según tipo de BD
-                    if db.db_type == 'postgresql':
-                        activo_value = 'TRUE' if self.activo else 'FALSE'
-                    else:
-                        activo_value = 1 if self.activo else 0
-                    
-                    cursor.execute(f'''
-                        INSERT INTO usuarios (nombre_usuario, email, password_hash, rol_id, activo)
-                        VALUES (%s, %s, %s, %s, {activo_value})
-                    ''', (self.nombre_usuario, self.email, self.password_hash,
-                          self.rol_id))
-                    return cursor.lastrowid
-            except (pymysql.err.IntegrityError, sqlite3.IntegrityError) as e:
-                # Manejar duplicados de forma compatible con ambos motores
-                conn.rollback()
-                if 'Duplicate entry' in str(e) or 'UNIQUE constraint failed' in str(e):
-                    # Si es un duplicado, buscar el usuario existente
-                    if self.email:
-                        existing = self.get_by_email(self.email)
-                    else:
-                        existing = self.get_by_username(self.nombre_usuario)
-                    if existing:
-                        return existing.id_usuario
-                raise e
-    
+
+                cursor.execute(
+                    '''
+                    INSERT INTO usuarios (nombre_usuario, email, password_hash, rol_id, activo)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING id_usuario
+                    ''',
+                    (self.nombre_usuario, self.email, self.password_hash,
+                     self.rol_id, self.activo),
+                )
+                self.id_usuario = cursor.fetchone()['id_usuario']
+                return self.id_usuario
+            except psycopg2.IntegrityError as exc:
+                raise _integrity_error(exc) from exc
+
     @classmethod
     def get_by_username(cls, nombre_usuario: str) -> Optional['Usuario']:
         """Obtiene usuario por nombre de usuario"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f'''
-                SELECT u.*, r.nombre as rol_nombre 
-                FROM usuarios u
-                LEFT JOIN roles r ON u.rol_id = r.id_rol
-                WHERE u.nombre_usuario = %s AND u.activo = {get_active_value()}
-                LIMIT 1
-            ''', (nombre_usuario,))
+            cursor.execute(
+                '''
+                SELECT u.*, r.nombre AS rol_nombre
+                  FROM usuarios u
+                  LEFT JOIN roles r ON u.rol_id = r.id_rol
+                 WHERE u.nombre_usuario = %s AND u.activo = TRUE
+                 LIMIT 1
+                ''',
+                (nombre_usuario,),
+            )
             row = cursor.fetchone()
             return cls.from_row(row) if row else None
-    
+
     @classmethod
     def get_by_email(cls, email: str) -> Optional['Usuario']:
         """Obtiene usuario por email"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f'''
-                SELECT u.*, r.nombre as rol_nombre 
-                FROM usuarios u
-                LEFT JOIN roles r ON u.rol_id = r.id_rol
-                WHERE u.email = %s AND u.activo = {get_active_value()}
-                LIMIT 1
-            ''', (email,))
+            cursor.execute(
+                '''
+                SELECT u.*, r.nombre AS rol_nombre
+                  FROM usuarios u
+                  LEFT JOIN roles r ON u.rol_id = r.id_rol
+                 WHERE u.email = %s AND u.activo = TRUE
+                 LIMIT 1
+                ''',
+                (email,),
+            )
             row = cursor.fetchone()
             return cls.from_row(row) if row else None
-    
+
     @classmethod
     def get_by_email_or_username(cls, credential: str) -> Optional['Usuario']:
         """Obtiene usuario por email O nombre_usuario - para flexibilidad en login"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            
-            # Usar valor según tipo de base de datos
-            if db.db_type == 'postgresql':
-                active_value = 'TRUE'
-            else:
-                active_value = '1'
-            
-            cursor.execute(f'''
-                SELECT u.*, r.nombre as rol_nombre 
-                FROM usuarios u
-                LEFT JOIN roles r ON u.rol_id = r.id_rol
-                WHERE (u.email = %s OR u.nombre_usuario = %s) AND u.activo = {active_value}
-                LIMIT 1
-            ''', (credential, credential))
+            cursor.execute(
+                '''
+                SELECT u.*, r.nombre AS rol_nombre
+                  FROM usuarios u
+                  LEFT JOIN roles r ON u.rol_id = r.id_rol
+                 WHERE (u.email = %s OR u.nombre_usuario = %s) AND u.activo = TRUE
+                 LIMIT 1
+                ''',
+                (credential, credential),
+            )
             row = cursor.fetchone()
             return cls.from_row(row) if row else None
-    
+
     @classmethod
     def get_by_id(cls, id_usuario: int) -> Optional['Usuario']:
         """Obtiene usuario por ID"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(f'''
-                SELECT u.*, r.nombre as rol_nombre 
-                FROM usuarios u
-                LEFT JOIN roles r ON u.rol_id = r.id_rol
-                WHERE u.id_usuario = %s AND u.activo = {get_active_value()}
-                LIMIT 1
-            ''', (id_usuario,))
+            cursor.execute(
+                '''
+                SELECT u.*, r.nombre AS rol_nombre
+                  FROM usuarios u
+                  LEFT JOIN roles r ON u.rol_id = r.id_rol
+                 WHERE u.id_usuario = %s AND u.activo = TRUE
+                 LIMIT 1
+                ''',
+                (id_usuario,),
+            )
             row = cursor.fetchone()
             return cls.from_row(row) if row else None
-    
+
     def has_role(self, role_name: str) -> bool:
         """Verifica si el usuario tiene un rol específico"""
         return self.rol_nombre == role_name
-    
+
     def is_admin(self) -> bool:
         return self.rol_nombre == 'admin'
-    
+
     def is_reclutador(self) -> bool:
         return self.rol_nombre in ['admin', 'reclutador']
-    
+
     def is_gerente(self) -> bool:
         return self.rol_nombre in ['admin', 'gerente']
 
@@ -230,93 +234,93 @@ class Cargo:
     salario_minimo: float = 0.0
     salario_maximo: float = 0.0
     tipo_contrato: str = "Tiempo completo"
-    direccion_domicilio: str = ""
     id_sucursal: Optional[int] = None
     nombre_sucursal: str = ""
     estado: str = "Activo"
     fecha_creacion: Optional[datetime] = None
     fecha_cierre: Optional[date] = None
-    
+
     @classmethod
     def from_row(cls, row: Dict) -> 'Cargo':
-        fecha_cierre = row.get('fecha_cierre')
-        if fecha_cierre and isinstance(fecha_cierre, str):
-            try:
-                fecha_cierre = datetime.strptime(fecha_cierre, '%Y-%m-%d').date()
-            except ValueError:
-                fecha_cierre = None
-        
         return cls(
             id_cargo=row.get('id_cargo'),
             nombre=row.get('nombre', ''),
             descripcion=row.get('descripcion', ''),
             departamento=row.get('departamento', ''),
-            salario_minimo=row.get('salario_minimo') or 0.0,
-            salario_maximo=row.get('salario_maximo') or 0.0,
+            salario_minimo=float(row.get('salario_minimo') or 0.0),
+            salario_maximo=float(row.get('salario_maximo') or 0.0),
             tipo_contrato=row.get('tipo_contrato', 'Tiempo completo'),
-            direccion_domicilio=row.get('direccion_domicilio', ''),
             id_sucursal=row.get('id_sucursal'),
-            nombre_sucursal=row.get('nombre_sucursal', ''),
+            nombre_sucursal=row.get('nombre_sucursal') or '',
             estado=row.get('estado', 'Activo'),
             fecha_creacion=row.get('fecha_creacion'),
-            fecha_cierre=fecha_cierre
+            fecha_cierre=_to_date(row.get('fecha_cierre')),
         )
-    
+
     def save(self) -> int:
         with db.get_connection() as conn:
             cursor = conn.cursor()
             if self.id_cargo:
-                cursor.execute('''
-                    UPDATE cargos SET nombre=%s, descripcion=%s, departamento=%s, 
-                    salario_minimo=%s, salario_maximo=%s, tipo_contrato=%s, 
-                    id_sucursal=%s, estado=%s, fecha_cierre=%s WHERE id_cargo=%s
-                ''', (self.nombre, self.descripcion, self.departamento,
-                      self.salario_minimo, self.salario_maximo, self.tipo_contrato,
-                      self.id_sucursal, self.estado, self.fecha_cierre, self.id_cargo))
+                cursor.execute(
+                    '''
+                    UPDATE cargos
+                       SET nombre = %s, descripcion = %s, departamento = %s,
+                           salario_minimo = %s, salario_maximo = %s, tipo_contrato = %s,
+                           id_sucursal = %s, estado = %s, fecha_cierre = %s
+                     WHERE id_cargo = %s
+                    ''',
+                    (self.nombre, self.descripcion, self.departamento,
+                     self.salario_minimo, self.salario_maximo, self.tipo_contrato,
+                     self.id_sucursal, self.estado, self.fecha_cierre, self.id_cargo),
+                )
                 return self.id_cargo
-            else:
-                cursor.execute('''
-                    INSERT INTO cargos (nombre, descripcion, departamento, salario_minimo, 
-                    salario_maximo, tipo_contrato, id_sucursal, estado, fecha_cierre)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ''', (self.nombre, self.descripcion, self.departamento, self.salario_minimo,
-                      self.salario_maximo, self.tipo_contrato, self.id_sucursal, self.estado, self.fecha_cierre))
-                return cursor.lastrowid
-    
+
+            cursor.execute(
+                '''
+                INSERT INTO cargos (nombre, descripcion, departamento, salario_minimo,
+                                    salario_maximo, tipo_contrato, id_sucursal, estado, fecha_cierre)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id_cargo
+                ''',
+                (self.nombre, self.descripcion, self.departamento, self.salario_minimo,
+                 self.salario_maximo, self.tipo_contrato, self.id_sucursal,
+                 self.estado, self.fecha_cierre),
+            )
+            self.id_cargo = cursor.fetchone()['id_cargo']
+            return self.id_cargo
+
     @classmethod
     def get_by_id(cls, id_cargo: int) -> Optional['Cargo']:
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute('''
-                SELECT c.*, s.nombre as nombre_sucursal 
-                FROM cargos c 
-                LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal 
-                WHERE c.id_cargo = %s
-            ''', (id_cargo,))
+            cursor.execute(
+                '''
+                SELECT c.*, s.nombre AS nombre_sucursal
+                  FROM cargos c
+                  LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal
+                 WHERE c.id_cargo = %s
+                ''',
+                (id_cargo,),
+            )
             row = cursor.fetchone()
             return cls.from_row(row) if row else None
-    
+
     @classmethod
     def get_all(cls, estado: Optional[str] = None) -> List['Cargo']:
         with db.get_connection() as conn:
             cursor = conn.cursor()
+            base = '''
+                SELECT c.*, s.nombre AS nombre_sucursal
+                  FROM cargos c
+                  LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal
+            '''
             if estado:
-                cursor.execute('''
-                    SELECT c.*, s.nombre as nombre_sucursal 
-                    FROM cargos c 
-                    LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal 
-                    WHERE c.estado = %s 
-                    ORDER BY c.fecha_creacion DESC
-                ''', (estado,))
+                cursor.execute(base + ' WHERE c.estado = %s ORDER BY c.fecha_creacion DESC',
+                               (estado,))
             else:
-                cursor.execute('''
-                    SELECT c.*, s.nombre as nombre_sucursal 
-                    FROM cargos c 
-                    LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal 
-                    ORDER BY c.fecha_creacion DESC
-                ''')
+                cursor.execute(base + ' ORDER BY c.fecha_creacion DESC')
             return [cls.from_row(row) for row in cursor.fetchall()]
-    
+
     def delete(self) -> bool:
         if not self.id_cargo:
             return False
@@ -324,14 +328,15 @@ class Cargo:
             cursor = conn.cursor()
             cursor.execute('DELETE FROM cargos WHERE id_cargo = %s', (self.id_cargo,))
             return cursor.rowcount > 0
-    
+
     def get_postulaciones_count(self) -> int:
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute('SELECT COUNT(*) as count FROM postulaciones WHERE id_cargo = %s', (self.id_cargo,))
+            cursor.execute('SELECT COUNT(*) AS count FROM postulaciones WHERE id_cargo = %s',
+                           (self.id_cargo,))
             result = cursor.fetchone()
             return result['count'] if result else 0
-    
+
     @property
     def id(self) -> Optional[int]:
         """Alias for id_cargo for compatibility with templates"""
@@ -344,91 +349,88 @@ class Candidato:
     nombre: str = ""
     apellido: str = ""
     email: str = ""
-    telefono: str = ""
     resumen: str = ""
     habilidades: List[str] = field(default_factory=list)
     experiencia_anos: int = 0
-    nivel_educativo: str = ""
-    direccion_domicilio: str = ""
+    direccion: str = ""
     disponibilidad: str = "2 semanas"
     salario_esperado: float = 0.0
     fecha_registro: Optional[datetime] = None
     activo: bool = True
-    
+
     @property
     def nombre_completo(self) -> str:
         return f"{self.nombre} {self.apellido}"
-    
+
+    @staticmethod
+    def _parse_habilidades(raw) -> List[str]:
+        if not raw:
+            return []
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return parsed
+            return [str(parsed)]
+        except (ValueError, TypeError):
+            return [h.strip() for h in str(raw).split(',') if h.strip()]
+
     @classmethod
     def from_row(cls, row: Dict) -> 'Candidato':
-        habilidades = []
-        if row.get('habilidades'):
-            try:
-                habilidades = json.loads(row['habilidades'])
-            except:
-                habilidades = row['habilidades'].split(',') if isinstance(row['habilidades'], str) else []
-        
         return cls(
             cedula=row.get('cedula', ''),
             nombre=row.get('nombre', ''),
             apellido=row.get('apellido', ''),
             email=row.get('email', ''),
-            telefono=row.get('telefono', ''),
             resumen=row.get('resumen', ''),
-            habilidades=habilidades,
+            habilidades=cls._parse_habilidades(row.get('habilidades')),
             experiencia_anos=row.get('experiencia_anos') or 0,
-            nivel_educativo=row.get('nivel_educativo', ''),
-            direccion_domicilio=row.get('direccion_domicilio', ''),
-            disponibilidad=row.get('disponibilidad', '2 semanas'),
-            salario_esperado=row.get('salario_esperado') or 0.0,
+            direccion=row.get('direccion') or '',
+            disponibilidad=row.get('disponibilidad') or '',
+            salario_esperado=float(row.get('salario_esperado') or 0.0),
             fecha_registro=row.get('fecha_registro'),
-            activo=bool(row.get('activo', True))
+            activo=bool(row['activo']) if row.get('activo') is not None else True,
         )
-    
+
     def save(self) -> str:
-        habilidades_json = json.dumps(self.habilidades) if self.habilidades else '[]'
-        
+        """Guarda o actualiza el candidato. La PK es natural (cedula), no requiere RETURNING."""
+        habilidades_json = json.dumps(self.habilidades, ensure_ascii=False) if self.habilidades else '[]'
+
         with db.get_connection() as conn:
             cursor = conn.cursor()
             try:
-                # Usar valores correctos según tipo de BD
-                if db.db_type == 'postgresql':
-                    activo_value = 'TRUE' if self.activo else 'FALSE'
-                else:
-                    activo_value = 1 if self.activo else 0
-                
-                # Verificar si el candidato ya existe
                 cursor.execute('SELECT cedula FROM candidatos WHERE cedula = %s', (self.cedula,))
                 existing = cursor.fetchone()
-                
+
                 if existing:
-                    # Actualizar candidato existente
-                    cursor.execute(f'''
-                        UPDATE candidatos SET nombre=%s, apellido=%s, email=%s, telefono=%s, resumen=%s, 
-                        habilidades=%s, experiencia_anos=%s, nivel_educativo=%s, direccion_domicilio=%s,
-                        disponibilidad=%s, salario_esperado=%s, activo={activo_value}
-                        WHERE cedula=%s
-                    ''', (self.nombre, self.apellido, self.email, self.telefono, self.resumen,
-                          habilidades_json, self.experiencia_anos, self.nivel_educativo,
-                          self.direccion_domicilio, self.disponibilidad, self.salario_esperado, 
-                          self.cedula))
+                    cursor.execute(
+                        '''
+                        UPDATE candidatos
+                           SET nombre = %s, apellido = %s, email = %s, resumen = %s,
+                               habilidades = %s, experiencia_anos = %s, direccion = %s,
+                               disponibilidad = %s, salario_esperado = %s, activo = %s
+                         WHERE cedula = %s
+                        ''',
+                        (self.nombre, self.apellido, self.email, self.resumen,
+                         habilidades_json, self.experiencia_anos, self.direccion,
+                         self.disponibilidad, self.salario_esperado, self.activo,
+                         self.cedula),
+                    )
                 else:
-                    # Insertar nuevo candidato
-                    cursor.execute(f'''
-                        INSERT INTO candidatos (cedula, nombre, apellido, email, telefono, resumen,
-                        habilidades, experiencia_anos, nivel_educativo, direccion_domicilio, 
-                        disponibilidad, salario_esperado, activo)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, {activo_value})
-                    ''', (self.cedula, self.nombre, self.apellido, self.email, self.telefono, self.resumen,
-                          habilidades_json, self.experiencia_anos, self.nivel_educativo,
-                          self.direccion_domicilio, self.disponibilidad, self.salario_esperado))
-                
-                conn.commit()
+                    cursor.execute(
+                        '''
+                        INSERT INTO candidatos (cedula, nombre, apellido, email, resumen,
+                                                habilidades, experiencia_anos, direccion,
+                                                disponibilidad, salario_esperado, activo)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ''',
+                        (self.cedula, self.nombre, self.apellido, self.email, self.resumen,
+                         habilidades_json, self.experiencia_anos, self.direccion,
+                         self.disponibilidad, self.salario_esperado, self.activo),
+                    )
                 return self.cedula
-            except pymysql.err.IntegrityError:
-                # Email duplicado
-                raise Exception("El email ya está registrado")
-    
+            except psycopg2.IntegrityError as exc:
+                raise _integrity_error(exc) from exc
+
     @classmethod
     def get_by_cedula(cls, cedula: str) -> Optional['Candidato']:
         with db.get_connection() as conn:
@@ -436,75 +438,57 @@ class Candidato:
             cursor.execute('SELECT * FROM candidatos WHERE cedula = %s', (cedula,))
             row = cursor.fetchone()
             return cls.from_row(row) if row else None
-    
+
     @classmethod
     def get_all(cls, activo: Optional[bool] = None) -> List['Candidato']:
         with db.get_connection() as conn:
             cursor = conn.cursor()
             if activo is not None:
-                # Usar valor boolean correcto según tipo de BD
-                from database import get_db_type
-                if get_db_type() == 'postgresql':
-                    cursor.execute(f'SELECT * FROM candidatos WHERE activo = {str(activo).upper()} ORDER BY fecha_registro DESC')
-                else:
-                    cursor.execute('SELECT * FROM candidatos WHERE activo = %s ORDER BY fecha_registro DESC', (int(activo),))
+                cursor.execute('SELECT * FROM candidatos WHERE activo = %s ORDER BY fecha_registro DESC',
+                               (bool(activo),))
             else:
                 cursor.execute('SELECT * FROM candidatos ORDER BY fecha_registro DESC')
             return [cls.from_row(row) for row in cursor.fetchall()]
-    
+
     @classmethod
-    def get_paginated(cls, page: int = 1, per_page: int = 5, activo: Optional[bool] = None, 
+    def get_paginated(cls, page: int = 1, per_page: int = 5, activo: Optional[bool] = None,
                       busqueda: str = '', disponibilidad: str = '') -> Dict[str, Any]:
         with db.get_connection() as conn:
             cursor = conn.cursor()
             offset = (page - 1) * per_page
-            
-            # Construir consulta dinámica con filtros
+
             conditions = []
             params = []
-            
-            # 1. Filtro activo
+
             if activo is not None:
-                # Usar valor boolean correcto según tipo de BD
-                from database import get_db_type
-                if get_db_type() == 'postgresql':
-                    conditions.append(f'activo = {str(activo).upper()}')
-                else:
-                    conditions.append('activo = %s')
-                    params.append(int(activo))
-            
-            # 2. Filtro búsqueda (nombre, email, teléfono, habilidades)
+                conditions.append('activo = %s')
+                params.append(bool(activo))
+
             if busqueda:
-                conditions.append('(nombre LIKE %s OR apellido LIKE %s OR email LIKE %s OR telefono LIKE %s OR habilidades LIKE %s)')
+                conditions.append(
+                    '(nombre ILIKE %s OR apellido ILIKE %s OR email ILIKE %s OR habilidades ILIKE %s)'
+                )
                 search_term = f'%{busqueda}%'
-                params.extend([search_term, search_term, search_term, search_term, search_term])
-            
-            # 3. Filtro disponibilidad
+                params.extend([search_term, search_term, search_term, search_term])
+
             if disponibilidad:
                 conditions.append('disponibilidad = %s')
                 params.append(disponibilidad)
-            
-            # Construir WHERE clause
-            where_clause = ''
-            if conditions:
-                where_clause = 'WHERE ' + ' AND '.join(conditions)
-            
-            # Obtener total de registros
-            cursor.execute(f'SELECT COUNT(*) as total FROM candidatos {where_clause}', params)
+
+            where_clause = 'WHERE ' + ' AND '.join(conditions) if conditions else ''
+
+            cursor.execute(f'SELECT COUNT(*) AS total FROM candidatos {where_clause}', params)
             total = cursor.fetchone()['total']
-            
-            # Obtener registros para la página actual
+
             query = f'SELECT * FROM candidatos {where_clause} ORDER BY fecha_registro DESC LIMIT %s OFFSET %s'
-            params.extend([per_page, offset])
-            cursor.execute(query, params)
-            
+            cursor.execute(query, params + [per_page, offset])
+
             candidatos = [cls.from_row(row) for row in cursor.fetchall()]
-            
-            # Calcular información de paginación
+
             total_pages = (total + per_page - 1) // per_page if total > 0 else 1
             has_prev = page > 1
             has_next = page < total_pages
-            
+
             return {
                 'candidatos': candidatos,
                 'total': total,
@@ -514,11 +498,9 @@ class Candidato:
                 'has_prev': has_prev,
                 'has_next': has_next,
                 'prev_num': page - 1 if has_prev else None,
-                'next_num': page + 1 if has_next else None
+                'next_num': page + 1 if has_next else None,
             }
 
-
-    
     def delete(self) -> bool:
         if not self.cedula:
             return False
@@ -528,22 +510,41 @@ class Candidato:
             return cursor.rowcount > 0
 
 
+# SELECT único con JOIN a candidatos y cargos (evita N+1)
+_POSTULACION_SELECT = '''
+    SELECT p.id_postulacion, p.cedula, p.id_cargo, p.fecha_postulacion, p.estado,
+           p.fuente_reclutamiento, p.notas, p.puntaje_evaluacion,
+           p.fecha_actualizacion, p.activo,
+           c.nombre AS cand_nombre, c.apellido AS cand_apellido, c.email AS cand_email,
+           c.resumen AS cand_resumen, c.habilidades AS cand_habilidades,
+           c.experiencia_anos AS cand_experiencia_anos, c.direccion AS cand_direccion,
+           c.disponibilidad AS cand_disponibilidad,
+           c.salario_esperado AS cand_salario_esperado,
+           c.fecha_registro AS cand_fecha_registro, c.activo AS cand_activo,
+           cg.nombre AS cargo_nombre, cg.departamento AS cargo_departamento,
+           cg.estado AS cargo_estado, cg.id_sucursal AS cargo_id_sucursal
+      FROM postulaciones p
+      JOIN candidatos c ON c.cedula = p.cedula
+      JOIN cargos cg ON cg.id_cargo = p.id_cargo
+'''
+
+
 @dataclass
 class Postulacion:
     id_postulacion: Optional[int] = None
     cedula: str = ""
     id_cargo: int = 0
     fecha_postulacion: Optional[datetime] = None
-    estado: str = "Recibido"
+    estado: str = "recibido"
     fuente_reclutamiento: str = ""
     notas: str = ""
     puntaje_evaluacion: Optional[int] = None
     fecha_actualizacion: Optional[datetime] = None
     activo: bool = True
-    
+
     candidato: Optional[Candidato] = None
     cargo: Optional[Cargo] = None
-    
+
     @classmethod
     def from_row(cls, row: Dict) -> 'Postulacion':
         return cls(
@@ -551,275 +552,229 @@ class Postulacion:
             cedula=row.get('cedula', ''),
             id_cargo=row.get('id_cargo', 0),
             fecha_postulacion=row.get('fecha_postulacion'),
-            estado=row.get('estado', 'Recibido'),
-            fuente_reclutamiento=row.get('fuente_reclutamiento', ''),
-            notas=row.get('notas', ''),
+            estado=row.get('estado', 'recibido'),
+            fuente_reclutamiento=row.get('fuente_reclutamiento') or '',
+            notas=row.get('notas') or '',
             puntaje_evaluacion=row.get('puntaje_evaluacion'),
             fecha_actualizacion=row.get('fecha_actualizacion'),
-            activo=bool(row.get('activo', True))
+            activo=bool(row['activo']) if row.get('activo') is not None else True,
         )
-    
+
+    @classmethod
+    def _from_join(cls, row: Dict) -> 'Postulacion':
+        """Construye la postulación con candidato y cargo desde una fila con JOIN."""
+        postulacion = cls.from_row(row)
+
+        if row.get('cand_nombre') is not None:
+            postulacion.candidato = Candidato(
+                cedula=row['cedula'],
+                nombre=row.get('cand_nombre') or '',
+                apellido=row.get('cand_apellido') or '',
+                email=row.get('cand_email') or '',
+                resumen=row.get('cand_resumen') or '',
+                habilidades=Candidato._parse_habilidades(row.get('cand_habilidades')),
+                experiencia_anos=row.get('cand_experiencia_anos') or 0,
+                direccion=row.get('cand_direccion') or '',
+                disponibilidad=row.get('cand_disponibilidad') or '',
+                salario_esperado=float(row.get('cand_salario_esperado') or 0.0),
+                fecha_registro=row.get('cand_fecha_registro'),
+                activo=bool(row['cand_activo']) if row.get('cand_activo') is not None else True,
+            )
+
+        if row.get('cargo_nombre') is not None:
+            postulacion.cargo = Cargo(
+                id_cargo=row['id_cargo'],
+                nombre=row.get('cargo_nombre') or '',
+                departamento=row.get('cargo_departamento') or '',
+                id_sucursal=row.get('cargo_id_sucursal'),
+                estado=row.get('cargo_estado') or '',
+            )
+
+        return postulacion
+
     def save(self) -> int:
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            if self.id_postulacion:
-                # Usar valor boolean correcto según tipo de BD
-                if db.db_type == 'postgresql':
-                    activo_value = 'TRUE' if self.activo else 'FALSE'
-                else:
-                    activo_value = 1 if self.activo else 0
-                cursor.execute(f'''
-                    UPDATE postulaciones SET estado=%s, fuente_reclutamiento=%s, 
-                    notas=%s, puntaje_evaluacion=%s, fecha_actualizacion=NOW(), activo={activo_value}
-                    WHERE id_postulacion=%s
-                ''', (self.estado, self.fuente_reclutamiento, self.notas, 
-                      self.puntaje_evaluacion, self.id_postulacion))
+            try:
+                if self.id_postulacion:
+                    cursor.execute(
+                        '''
+                        UPDATE postulaciones
+                           SET estado = %s,
+                               fuente_reclutamiento = %s,
+                               notas = %s,
+                               puntaje_evaluacion = %s,
+                               fecha_actualizacion = now(),
+                               activo = %s
+                         WHERE id_postulacion = %s
+                        ''',
+                        (self.estado, self.fuente_reclutamiento, self.notas,
+                         self.puntaje_evaluacion, self.activo, self.id_postulacion),
+                    )
+                    return self.id_postulacion
+
+                cursor.execute(
+                    '''
+                    INSERT INTO postulaciones (cedula, id_cargo, estado,
+                                               fuente_reclutamiento, notas,
+                                               puntaje_evaluacion, activo)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id_postulacion
+                    ''',
+                    (self.cedula, self.id_cargo, self.estado,
+                     self.fuente_reclutamiento, self.notas,
+                     self.puntaje_evaluacion, self.activo),
+                )
+                self.id_postulacion = cursor.fetchone()['id_postulacion']
                 return self.id_postulacion
-            else:
-                # Usar valor boolean correcto según tipo de BD
-                if db.db_type == 'postgresql':
-                    activo_value = 'TRUE' if self.activo else 'FALSE'
-                else:
-                    activo_value = 1 if self.activo else 0
-                cursor.execute(f'''
-                    INSERT INTO postulaciones (cedula, id_cargo, estado, 
-                    fuente_reclutamiento, notas, puntaje_evaluacion, activo)
-                    VALUES (%s, %s, %s, %s, %s, %s, {activo_value})
-                ''', (self.cedula, self.id_cargo, self.estado,
-                      self.fuente_reclutamiento, self.notas, self.puntaje_evaluacion))
-                return cursor.lastrowid
-    
+            except psycopg2.IntegrityError as exc:
+                raise _integrity_error(exc) from exc
+
     def delete(self) -> bool:
         """Eliminar la postulación de la base de datos"""
         if not self.id_postulacion:
             return False
-            
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            try:
-                cursor.execute('DELETE FROM postulaciones WHERE id_postulacion = %s', 
+            cursor.execute('DELETE FROM postulaciones WHERE id_postulacion = %s',
                            (self.id_postulacion,))
-                return cursor.rowcount > 0
-            except Exception as e:
-                print(f"Error al eliminar postulación: {e}")
-                return False
-    
+            return cursor.rowcount > 0
+
     @classmethod
     def get_by_id(cls, id_postulacion: int) -> Optional['Postulacion']:
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute('SELECT * FROM postulaciones WHERE id_postulacion = %s', (id_postulacion,))
+            cursor.execute(_POSTULACION_SELECT + ' WHERE p.id_postulacion = %s',
+                           (id_postulacion,))
             row = cursor.fetchone()
-            if row:
-                postulacion = cls.from_row(row)
-                # Cargar candidato relacionado
-                postulacion.candidato = Candidato.get_by_cedula(postulacion.cedula)
-                # Cargar cargo relacionado
-                postulacion.cargo = Cargo.get_by_id(postulacion.id_cargo)
-                return postulacion
-            return None
-    
+            return cls._from_join(row) if row else None
+
     @classmethod
     def get_por_candidato(cls, cedula: str) -> List['Postulacion']:
-        """Obtener todas las postulaciones de un candidato específico"""
+        """Todas las postulaciones de un candidato (1 query con JOIN)"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute('''
-                SELECT p.* FROM postulaciones p
-                WHERE p.cedula = %s
-                ORDER BY p.fecha_postulacion DESC
-            ''', (cedula,))
-            
-            postulaciones = []
-            for row in cursor.fetchall():
-                postulacion = cls.from_row(row)
-                # Cargar candidato relacionado
-                postulacion.candidato = Candidato.get_by_cedula(postulacion.cedula)
-                # Cargar cargo relacionado
-                postulacion.cargo = Cargo.get_by_id(postulacion.id_cargo)
-                postulaciones.append(postulacion)
-            
-            return postulaciones
-    
+            cursor.execute(
+                _POSTULACION_SELECT + ' WHERE p.cedula = %s ORDER BY p.fecha_postulacion DESC',
+                (cedula,),
+            )
+            return [cls._from_join(row) for row in cursor.fetchall()]
+
     @classmethod
     def get_all(cls, estado: Optional[str] = None, page: int = 1, per_page: int = 10) -> List['Postulacion']:
-        """Obtener todas las postulaciones con paginación"""
+        """Postulaciones activas con paginación (1 query con JOIN)"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            
-            # Construir consulta base
-            # Solo filtrar por candidato activo (p.activo no existe en postulaciones)
-            from models import get_active_value
-            activo_value = get_active_value()
-            query = f'''
-                SELECT p.* FROM postulaciones p
-                JOIN candidatos c ON p.cedula = c.cedula
-                WHERE c.activo = {activo_value}
-            '''
+            query = _POSTULACION_SELECT + ' WHERE p.activo = TRUE'
             params = []
-            
-            # Agregar filtro por estado si se especifica
             if estado:
                 query += ' AND p.estado = %s'
                 params.append(estado)
-            
-            # Agregar ordenamiento
-            query += ' ORDER BY p.fecha_postulacion DESC'
-            
-            # Agregar paginación
-            offset = (page - 1) * per_page
-            query += ' LIMIT %s OFFSET %s'
-            params.extend([per_page, offset])
-            
+            query += ' ORDER BY p.fecha_postulacion DESC LIMIT %s OFFSET %s'
+            params.extend([per_page, (page - 1) * per_page])
             cursor.execute(query, params)
-            
-            postulaciones = []
-            for row in cursor.fetchall():
-                postulacion = cls.from_row(row)
-                # Cargar candidato relacionado
-                postulacion.candidato = Candidato.get_by_cedula(postulacion.cedula)
-                # Cargar cargo relacionado
-                postulacion.cargo = Cargo.get_by_id(postulacion.id_cargo)
-                postulaciones.append(postulacion)
-            return postulaciones
-    
+            return [cls._from_join(row) for row in cursor.fetchall()]
+
     @classmethod
     def get_total_count(cls, estado: Optional[str] = None) -> int:
-        """Obtener el total de postulaciones para paginación"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            
-            # Solo filtrar por candidato activo (p.activo no existe en postulaciones)
-            activo_value = get_active_value()
-            query = f'''
-                SELECT COUNT(*) as total FROM postulaciones p
-                JOIN candidatos c ON p.cedula = c.cedula
-                WHERE c.activo = {activo_value}
-            '''
+            query = 'SELECT COUNT(*) AS total FROM postulaciones p WHERE p.activo = TRUE'
             params = []
-            
             if estado:
                 query += ' AND p.estado = %s'
                 params.append(estado)
-            
             cursor.execute(query, params)
             result = cursor.fetchone()
             return result['total'] if result else 0
-    
+
     @classmethod
     def get_desactivadas(cls, page: int = 1, per_page: int = 10) -> List['Postulacion']:
-        """Obtener postulaciones desactivadas con paginación"""
+        """Postulaciones desactivadas con paginación (1 query con JOIN)"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            
-            # Solo filtrar por candidato activo (p.activo no existe en postulaciones)
-            activo_true = get_active_value()
-            query = f'''
-                SELECT p.* FROM postulaciones p
-                JOIN candidatos c ON p.cedula = c.cedula
-                WHERE c.activo = {activo_true}
-                ORDER BY p.fecha_postulacion DESC
-            '''
-            
-            # Agregar paginación
-            offset = (page - 1) * per_page
-            query += ' LIMIT %s OFFSET %s'
-            
-            cursor.execute(query, [per_page, offset])
-            
-            postulaciones = []
-            for row in cursor.fetchall():
-                postulacion = cls.from_row(row)
-                # Cargar candidato relacionado
-                postulacion.candidato = Candidato.get_by_cedula(postulacion.cedula)
-                # Cargar cargo relacionado
-                postulacion.cargo = Cargo.get_by_id(postulacion.id_cargo)
-                postulaciones.append(postulacion)
-            return postulaciones
-    
+            cursor.execute(
+                _POSTULACION_SELECT
+                + ' WHERE p.activo = FALSE ORDER BY p.fecha_postulacion DESC LIMIT %s OFFSET %s',
+                (per_page, (page - 1) * per_page),
+            )
+            return [cls._from_join(row) for row in cursor.fetchall()]
+
     @classmethod
     def get_total_desactivadas(cls) -> int:
-        """Obtener el total de postulaciones desactivadas para paginación"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            
-            # Solo filtrar por candidato activo (p.activo no existe en postulaciones)
-            activo_true = get_active_value()
-            query = f'''
-                SELECT COUNT(*) as total FROM postulaciones p
-                JOIN candidatos c ON p.cedula = c.cedula
-                WHERE c.activo = {activo_true}
-            '''
-            
-            cursor.execute(query)
+            cursor.execute('SELECT COUNT(*) AS total FROM postulaciones WHERE activo = FALSE')
             result = cursor.fetchone()
             return result['total'] if result else 0
-    
+
     @classmethod
     def get_por_cargo(cls, cargo_id: int) -> List['Postulacion']:
-        """Obtener todas las postulaciones para un cargo específico"""
+        """Postulaciones activas de un cargo (1 query con JOIN)"""
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            # Usar helper para valor boolean según tipo de BD
-            activo_value = get_active_value()
-            cursor.execute(f'''
-                SELECT p.* FROM postulaciones p
-                JOIN candidatos c ON p.cedula = c.cedula
-                WHERE p.id_cargo = %s AND c.activo = {activo_value}
-                ORDER BY p.fecha_postulacion DESC
-            ''', (cargo_id,))
-            
-            postulaciones = []
-            for row in cursor.fetchall():
-                postulacion = cls.from_row(row)
-                # Cargar candidato relacionado
-                postulacion.candidato = Candidato.get_by_cedula(postulacion.cedula)
-                # Cargar cargo relacionado
-                postulacion.cargo = Cargo.get_by_id(postulacion.id_cargo)
-                postulaciones.append(postulacion)
-            return postulaciones
-    
-    
+            cursor.execute(
+                _POSTULACION_SELECT
+                + ' WHERE p.id_cargo = %s AND p.activo = TRUE ORDER BY p.fecha_postulacion DESC',
+                (cargo_id,),
+            )
+            return [cls._from_join(row) for row in cursor.fetchall()]
+
 
 @dataclass
 class Referencia:
     id: Optional[int] = None
     cedula: str = ""
     nombre: str = ""
+    empresa: str = ""
+    cargo: str = ""
     telefono: str = ""
+    email: str = ""
     relacion: str = "Amigo"
     descripcion: str = "No aplica"
-    
+
     @classmethod
     def from_row(cls, row: Dict) -> 'Referencia':
         return cls(
             id=row.get('id'),
             cedula=row.get('cedula', ''),
             nombre=row.get('nombre', ''),
-            telefono=row.get('telefono', ''),
-            relacion=row.get('relacion', 'Amigo'),
-            descripcion=row.get('descripcion', 'No aplica')
+            empresa=row.get('empresa') or '',
+            cargo=row.get('cargo') or '',
+            telefono=row.get('telefono') or '',
+            email=row.get('email') or '',
+            relacion=row.get('relacion') or 'Amigo',
+            descripcion=row.get('descripcion') or 'No aplica',
         )
-    
+
     def save(self) -> int:
         with db.get_connection() as conn:
             cursor = conn.cursor()
             if self.id:
-                cursor.execute('''
-                    UPDATE referencias_personales SET 
-                    nombre=%s, telefono=%s, relacion=%s, descripcion=%s 
-                    WHERE id=%s
-                ''', (self.nombre, self.telefono, self.relacion,
-                      self.descripcion, self.id))
+                cursor.execute(
+                    '''
+                    UPDATE referencias_personales
+                       SET nombre = %s, empresa = %s, cargo = %s, telefono = %s,
+                           email = %s, relacion = %s, descripcion = %s
+                     WHERE id = %s
+                    ''',
+                    (self.nombre, self.empresa, self.cargo, self.telefono,
+                     self.email, self.relacion, self.descripcion, self.id),
+                )
                 return self.id
-            else:
-                cursor.execute('''
-                    INSERT INTO referencias_personales 
-                    (cedula, nombre, telefono, relacion, descripcion)
-                    VALUES (%s, %s, %s, %s, %s)
-                ''', (self.cedula, self.nombre, 
-                      self.telefono, self.relacion, self.descripcion))
-                return cursor.lastrowid
+
+            cursor.execute(
+                '''
+                INSERT INTO referencias_personales
+                    (cedula, nombre, empresa, cargo, telefono, email, relacion, descripcion)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                ''',
+                (self.cedula, self.nombre, self.empresa, self.cargo,
+                 self.telefono, self.email, self.relacion, self.descripcion),
+            )
+            self.id = cursor.fetchone()['id']
+            return self.id
 
 
 @dataclass
@@ -832,117 +787,136 @@ class Experiencia:
     fecha_fin: Optional[date] = None
     actual: bool = False
     descripcion: str = ""
-    
+
     @classmethod
     def from_row(cls, row: Dict) -> 'Experiencia':
-        fecha_inicio = row.get('fecha_inicio')
-        if fecha_inicio and isinstance(fecha_inicio, str):
-            try:
-                fecha_inicio = datetime.strptime(fecha_inicio, '%Y-%m-%d').date()
-            except ValueError:
-                fecha_inicio = None
-        
-        fecha_fin = row.get('fecha_fin')
-        if fecha_fin and isinstance(fecha_fin, str):
-            try:
-                fecha_fin = datetime.strptime(fecha_fin, '%Y-%m-%d').date()
-            except ValueError:
-                fecha_fin = None
-        
         return cls(
             id_experiencia=row.get('id_experiencia'),
             cedula=row.get('cedula', ''),
             empresa=row.get('empresa', ''),
             cargo=row.get('cargo', ''),
-            fecha_inicio=fecha_inicio,
-            fecha_fin=fecha_fin,
-            actual=bool(row.get('actual', False)),
-            descripcion=row.get('descripcion', '')
+            fecha_inicio=_to_date(row.get('fecha_inicio')),
+            fecha_fin=_to_date(row.get('fecha_fin')),
+            actual=bool(row['actual']) if row.get('actual') is not None else False,
+            descripcion=row.get('descripcion') or '',
         )
-    
+
     def save(self) -> int:
         with db.get_connection() as conn:
             cursor = conn.cursor()
             if self.id_experiencia:
-                cursor.execute('''
-                    UPDATE experiencias SET empresa=%s, cargo=%s, fecha_inicio=%s, 
-                    fecha_fin=%s, actual=%s, descripcion=%s 
-                    WHERE id_experiencia=%s
-                ''', (self.empresa, self.cargo, self.fecha_inicio,
-                      self.fecha_fin, self.actual, self.descripcion, self.id_experiencia))
+                cursor.execute(
+                    '''
+                    UPDATE experiencias
+                       SET empresa = %s, cargo = %s, fecha_inicio = %s,
+                           fecha_fin = %s, actual = %s, descripcion = %s
+                     WHERE id_experiencia = %s
+                    ''',
+                    (self.empresa, self.cargo, self.fecha_inicio,
+                     self.fecha_fin, self.actual, self.descripcion,
+                     self.id_experiencia),
+                )
                 return self.id_experiencia
-            else:
-                cursor.execute('''
-                    INSERT INTO experiencias 
+
+            cursor.execute(
+                '''
+                INSERT INTO experiencias
                     (cedula, empresa, cargo, fecha_inicio, fecha_fin, actual, descripcion)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ''', (self.cedula, self.empresa, self.cargo,
-                      self.fecha_inicio, self.fecha_fin, self.actual, self.descripcion))
-                return cursor.lastrowid
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id_experiencia
+                ''',
+                (self.cedula, self.empresa, self.cargo,
+                 self.fecha_inicio, self.fecha_fin, self.actual, self.descripcion),
+            )
+            self.id_experiencia = cursor.fetchone()['id_experiencia']
+            return self.id_experiencia
+
+
+@dataclass
+class EstadoPipeline:
+    """Catálogo cat_estado_postulacion (fuente única de estados del pipeline)."""
+    id_estado: int = 0
+    codigo: str = ""
+    descripcion: str = ""
+    orden: Optional[int] = None
+
+    @classmethod
+    def from_row(cls, row: Dict) -> 'EstadoPipeline':
+        return cls(
+            id_estado=row.get('id_estado', 0),
+            codigo=row.get('codigo', ''),
+            descripcion=row.get('descripcion', ''),
+            orden=row.get('orden'),
+        )
+
+    @classmethod
+    def get_all(cls) -> List['EstadoPipeline']:
+        """Todos los estados del pipeline, en el orden del catálogo."""
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('SELECT * FROM cat_estado_postulacion ORDER BY orden NULLS LAST, id_estado')
+            return [cls.from_row(row) for row in cursor.fetchall()]
+
+    @classmethod
+    def get_by_codigo(cls, codigo: str) -> Optional['EstadoPipeline']:
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('SELECT * FROM cat_estado_postulacion WHERE codigo = %s', (codigo,))
+            row = cursor.fetchone()
+            return cls.from_row(row) if row else None
+
+    @classmethod
+    def get_siguientes_estados(cls, estado_actual: str) -> List[str]:
+        """Transiciones válidas desde el estado actual (códigos en minúscula)."""
+        return list(TRANSICIONES_ESTADO.get(estado_actual, ()))
+
+    @classmethod
+    def puede_transicionar(cls, estado_actual: str, nuevo_estado: str) -> bool:
+        return nuevo_estado in cls.get_siguientes_estados(estado_actual)
 
 
 @dataclass
 class EstadisticasRRHH:
     """Clase para estadísticas de RRHH"""
-    
+
     @classmethod
     def get_dashboard_stats(cls) -> Dict[str, Any]:
         """Obtener estadísticas para el dashboard"""
         try:
             with db.get_connection() as conn:
                 cursor = conn.cursor()
-                
-                # Cargos activos
-                query = 'SELECT COUNT(*) as count FROM cargos WHERE estado = %s'
-                params = ('Activo',)
-                print(f"DEBUG SQL: {query} | params: {params}")
-                cursor.execute(query, params)
-                result = cursor.fetchone()
-                cargos_activos = result['count'] if isinstance(result, dict) else result[0]
-                
-                # Total candidatos
-                cursor.execute(f'SELECT COUNT(*) as count FROM candidatos WHERE activo = {get_active_value()}')
-                result = cursor.fetchone()
-                total_candidatos = result['count'] if isinstance(result, dict) else result[0]
-                
-                # Candidatos activos
-                cursor.execute(f'SELECT COUNT(*) as count FROM candidatos WHERE activo = {get_active_value()}')
-                result = cursor.fetchone()
-                candidatos_activos = result['count'] if isinstance(result, dict) else result[0]
-                
-                # Total postulaciones
-                cursor.execute('SELECT COUNT(*) as count FROM postulaciones')
-                result = cursor.fetchone()
-                total_postulaciones = result['count'] if isinstance(result, dict) else result[0]
-                
-                # Postulaciones por estado
-                cursor.execute('''
-                    SELECT estado, COUNT(*) as total 
-                    FROM postulaciones 
-                    GROUP BY estado
-                ''')
-                por_estado = {row['estado']: row['total'] for row in cursor.fetchall()}
-                
-                # Postulaciones pendientes
-                postulaciones_pendientes = por_estado.get('Recibido', 0) + por_estado.get('En revision', 0)
-                
-                # Total cargos
-                cursor.execute('SELECT COUNT(*) as count FROM cargos')
-                result = cursor.fetchone()
-                total_cargos = result['count'] if isinstance(result, dict) else result[0]
-                
+
+                cursor.execute(
+                    '''
+                    SELECT
+                        (SELECT COUNT(*) FROM cargos WHERE estado = %s) AS cargos_activos,
+                        (SELECT COUNT(*) FROM candidatos) AS total_candidatos,
+                        (SELECT COUNT(*) FROM candidatos WHERE activo = TRUE) AS candidatos_activos,
+                        (SELECT COUNT(*) FROM postulaciones) AS total_postulaciones,
+                        (SELECT COUNT(*) FROM cargos) AS total_cargos
+                    ''',
+                    ('Activo',),
+                )
+                row = cursor.fetchone()
+
+                cursor.execute(
+                    'SELECT estado, COUNT(*) AS total FROM postulaciones GROUP BY estado'
+                )
+                por_estado = {r['estado']: r['total'] for r in cursor.fetchall()}
+
+                pendientes = por_estado.get('recibido', 0) + por_estado.get('en_revision', 0)
+
                 return {
-                    'cargos_activos': cargos_activos,
-                    'total_candidatos': total_candidatos,
-                    'candidatos_activos': candidatos_activos,
-                    'total_postulaciones': total_postulaciones,
-                    'postulaciones_pendientes': postulaciones_pendientes,
-                    'total_cargos': total_cargos,
-                    'por_estado': por_estado
+                    'cargos_activos': row['cargos_activos'],
+                    'total_candidatos': row['total_candidatos'],
+                    'candidatos_activos': row['candidatos_activos'],
+                    'total_postulaciones': row['total_postulaciones'],
+                    'postulaciones_pendientes': pendientes,
+                    'total_cargos': row['total_cargos'],
+                    'por_estado': por_estado,
                 }
-        except Exception as e:
-            print(f"Error en get_dashboard_stats: {e}")
-            # Retornar valores por defecto si hay error
+        except Exception:
+            logger.exception('Error calculando estadísticas del dashboard')
             return {
                 'cargos_activos': 0,
                 'total_candidatos': 0,
@@ -950,59 +924,5 @@ class EstadisticasRRHH:
                 'total_postulaciones': 0,
                 'postulaciones_pendientes': 0,
                 'total_cargos': 0,
-                'por_estado': {}
+                'por_estado': {},
             }
-
-
-@dataclass
-class EstadoPipeline:
-    id_estado: int = 0
-    codigo: str = ""
-    descripcion: str = ""
-    
-    @classmethod
-    def from_row(cls, row: Dict) -> 'EstadoPipeline':
-        return cls(
-            id_estado=row.get('id_estado', 0),
-            codigo=row.get('codigo', ''),
-            descripcion=row.get('descripcion', '')
-        )
-    
-    @classmethod
-    def get_all(cls) -> List['EstadoPipeline']:
-        """Obtener todos los estados del pipeline desde la base de datos"""
-        with db.get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute('SELECT * FROM cat_estado_postulacion ORDER BY id_estado')
-            return [cls.from_row(row) for row in cursor.fetchall()]
-    
-    @classmethod
-    def get_by_codigo(cls, codigo: str) -> Optional['EstadoPipeline']:
-        """Obtener un estado por su código"""
-        with db.get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute('SELECT * FROM cat_estado_postulacion WHERE codigo = %s', (codigo,))
-            row = cursor.fetchone()
-            return cls.from_row(row) if row else None
-    
-    @classmethod
-    def get_siguientes_estados(cls, estado_actual: str) -> List[str]:
-        """Obtener los siguientes estados válidos desde la base de datos"""
-        # Transiciones válidas basadas en el pipeline de reclutamiento
-        # Usando los nombres corregidos sin tildes de la base de datos
-        transiciones = {
-            'Recibido': ['En revision', 'Rechazado', 'Descartado'],
-            'En revision': ['Entrevista tecnica', 'Rechazado', 'Descartado'],
-            'Entrevista tecnica': ['Entrevista RRHH', 'Rechazado', 'Descartado'],
-            'Entrevista RRHH': ['Oferta', 'Rechazado', 'Descartado'],
-            'Oferta': ['Contratado', 'Rechazado'],
-            'Contratado': [],
-            'Rechazado': [],
-            'Descartado': []
-        }
-        return transiciones.get(estado_actual, [])
-    
-    @classmethod
-    def puede_transicionar(cls, estado_actual: str, nuevo_estado: str) -> bool:
-        """Verificar si se puede transicionar de un estado a otro"""
-        return nuevo_estado in cls.get_siguientes_estados(estado_actual)

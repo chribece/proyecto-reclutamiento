@@ -1,144 +1,103 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+from flask import (Flask, render_template, request, redirect, url_for, flash,
+                   jsonify, abort, send_from_directory)
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
 from config import Config
 from database import db
 from report_generator import report_generator, create_pdf_response
-from models import Cargo, Candidato, Postulacion, EstadisticasRRHH, Usuario, Referencia, Experiencia
+from models import (Cargo, Candidato, Postulacion, EstadisticasRRHH, Usuario,
+                    Referencia, Experiencia, EstadoPipeline)
 from forms import CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm, BusquedaCandidatoForm, LoginForm, RegisterForm, ReferenciaForm, ExperienciaForm
-from utils import formatear_fecha, calcular_match, EstadoPipeline
+from utils import formatear_fecha, calcular_match
 from datetime import datetime
+from urllib.parse import urlparse
+from uuid import uuid4
+import logging
 import os
 from functools import wraps
 
-# Fix de emergencia para autenticación
-try:
-    from emergency_auth_fix import emergency_auth_fix
-    print(" Ejecutando fix de emergencia para autenticación...")
-    emergency_auth_fix()
-    print(" Fix de autenticación completado")
-except Exception as e:
-    print(f" Error en fix de autenticación: {e}")
-
 app = Flask(__name__)
 app.config.from_object(Config)
+logger = logging.getLogger(__name__)
 
-# Inicialización automática para producción (Render)
-# Simplificado para evitar errores en health check
-if os.environ.get('FLASK_ENV') == 'production' and os.environ.get('RENDER'):
-    try:
-        import threading
-        def init_thread():
-            try:
-                from init_produccion import inicializar_produccion
-                inicializar_produccion()
-                print("✅ Producción inicializada")
-            except Exception as e:
-                print(f"⚠️ Error en inicialización: {e}")
-        
-        # Inicializar en thread separado para no bloquear el inicio
-        threading.Thread(target=init_thread, daemon=True).start()
-    except Exception as e:
-        print(f"⚠️ Error configurando inicialización: {e}")
 
-# Migración automática: agregar fecha_actualizacion a postulaciones si no existe
-def migrar_fecha_actualizacion():
-    """Migración automática para agregar columna fecha_actualizacion"""
-    try:
-        with db.get_connection() as conn:
-            cursor = conn.cursor()
-            db_type = db.db_type
-            
-            if db_type == 'postgresql':
-                # Verificar si columna existe en PostgreSQL
-                cursor.execute("""
-                    SELECT column_name 
-                    FROM information_schema.columns 
-                    WHERE table_name='postulaciones' AND column_name='fecha_actualizacion'
-                """)
-                if not cursor.fetchone():
-                    print("🔄 Migrando: Agregando columna fecha_actualizacion a postulaciones...")
-                    cursor.execute("ALTER TABLE postulaciones ADD COLUMN fecha_actualizacion TIMESTAMP")
-                    conn.commit()
-                    print("✅ Migración completada: fecha_actualizacion agregada")
-                else:
-                    print("✓ Columna fecha_actualizacion ya existe")
-            elif db_type == 'sqlite':
-                # SQLite: verificar con PRAGMA
-                cursor.execute("PRAGMA table_info(postulaciones)")
-                columns = [row['name'] for row in cursor.fetchall()]
-                if 'fecha_actualizacion' not in columns:
-                    print("🔄 Migrando: Agregando columna fecha_actualizacion a postulaciones...")
-                    cursor.execute("ALTER TABLE postulaciones ADD COLUMN fecha_actualizacion TIMESTAMP")
-                    conn.commit()
-                    print("✅ Migración completada: fecha_actualizacion agregada")
-                else:
-                    print("✓ Columna fecha_actualizacion ya existe")
-            else:
-                # MySQL y otros
-                try:
-                    cursor.execute("ALTER TABLE postulaciones ADD COLUMN fecha_actualizacion TIMESTAMP")
-                    conn.commit()
-                    print("✅ Migración completada: fecha_actualizacion agregada")
-                except Exception as e:
-                    if 'Duplicate' in str(e) or 'exists' in str(e).lower():
-                        print("✓ Columna fecha_actualizacion ya existe")
-                    else:
-                        raise
-    except Exception as e:
-        print(f"⚠️ Error en migración fecha_actualizacion: {e}")
+# ============ HELPERS DE CATÁLOGOS Y ARCHIVOS ============
 
-# Migración automática: agregar activo a postulaciones si no existe
-def migrar_activo_postulaciones():
-    """Migración automática para agregar columna activo"""
+def _sucursales_choices():
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT id_sucursal, nombre FROM sucursales WHERE activa = TRUE ORDER BY nombre')
+        return [(row['id_sucursal'], row['nombre']) for row in cursor.fetchall()]
+
+
+def _cargos_choices():
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id_cargo, nombre, departamento FROM cargos WHERE estado = 'Activo' ORDER BY nombre")
+        return [(row['id_cargo'], f"{row['nombre']} ({row['departamento']})") for row in cursor.fetchall()]
+
+
+def _estados_choices():
+    return [(estado.codigo, estado.descripcion) for estado in EstadoPipeline.get_all()]
+
+
+def _guardar_curriculum(curriculum_file, cedula):
+    """
+    Guarda el PDF en Config.UPLOAD_FOLDER con nombre uuid4().hex + '.pdf' y
+    registra la fila en `documentos` (id_postulacion NULL = CV de perfil).
+
+    Compensación: si la transacción falla, borra el archivo físico.
+    Devuelve el nombre del archivo en disco, o None si no se subió nada.
+    """
+    if not curriculum_file or not curriculum_file.filename:
+        return None
+    if not curriculum_file.filename.lower().endswith('.pdf'):
+        raise ValueError('Solo se permiten archivos PDF')
+
+    curriculum_file.seek(0, os.SEEK_END)
+    file_size = curriculum_file.tell()
+    curriculum_file.seek(0)
+    if file_size > Config.MAX_CONTENT_LENGTH:
+        raise ValueError('El archivo debe pesar menos de 5 MB')
+
+    nombre_original = secure_filename(curriculum_file.filename)
+    nombre_disco = f"{uuid4().hex}.pdf"
+    os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
+    ruta_fisica = os.path.join(Config.UPLOAD_FOLDER, nombre_disco)
+
+    curriculum_file.save(ruta_fisica)
     try:
         with db.get_connection() as conn:
             cursor = conn.cursor()
-            db_type = db.db_type
-            
-            if db_type == 'postgresql':
-                cursor.execute("""
-                    SELECT column_name 
-                    FROM information_schema.columns 
-                    WHERE table_name='postulaciones' AND column_name='activo'
-                """)
-                if not cursor.fetchone():
-                    print("🔄 Migrando: Agregando columna activo a postulaciones...")
-                    cursor.execute("ALTER TABLE postulaciones ADD COLUMN activo BOOLEAN DEFAULT TRUE")
-                    conn.commit()
-                    print("✅ Migración completada: activo agregado")
-                else:
-                    print("✓ Columna activo ya existe")
-            elif db_type == 'sqlite':
-                cursor.execute("PRAGMA table_info(postulaciones)")
-                columns = [row['name'] for row in cursor.fetchall()]
-                if 'activo' not in columns:
-                    print("🔄 Migrando: Agregando columna activo a postulaciones...")
-                    cursor.execute("ALTER TABLE postulaciones ADD COLUMN activo BOOLEAN DEFAULT 1")
-                    conn.commit()
-                    print("✅ Migración completada: activo agregado")
-                else:
-                    print("✓ Columna activo ya existe")
-            else:
-                try:
-                    cursor.execute("ALTER TABLE postulaciones ADD COLUMN activo BOOLEAN DEFAULT TRUE")
-                    conn.commit()
-                    print("✅ Migración completada: activo agregado")
-                except Exception as e:
-                    if 'Duplicate' in str(e) or 'exists' in str(e).lower():
-                        print("✓ Columna activo ya existe")
-                    else:
-                        raise
-    except Exception as e:
-        print(f"⚠️ Error en migración activo: {e}")
+            cursor.execute("SELECT id_tipo FROM cat_tipo_documento WHERE codigo = 'CV'")
+            tipo = cursor.fetchone()
+            if not tipo:
+                raise ValueError('Catálogo cat_tipo_documento sin el tipo CV')
+            cursor.execute(
+                '''
+                INSERT INTO documentos (cedula, id_postulacion, id_tipo,
+                                        nombre_archivo, ruta_archivo)
+                VALUES (%s, NULL, %s, %s, %s)
+                ''',
+                (cedula, tipo['id_tipo'], nombre_original, nombre_disco),
+            )
+    except Exception:
+        try:
+            os.remove(ruta_fisica)
+        except OSError:
+            pass
+        raise
+    return nombre_disco
 
-# Ejecutar migraciones al inicio
-try:
-    migrar_fecha_actualizacion()
-    migrar_activo_postulaciones()
-except Exception as e:
-    print(f"⚠️ Error ejecutando migración: {e}")
+
+def is_safe_url(target):
+    """True solo para rutas relativas internas (evita open redirect)."""
+    if not target:
+        return False
+    parsed = urlparse(target)
+    return (not parsed.scheme and not parsed.netloc
+            and target.startswith('/') and not target.startswith('//'))
 
 # Configurar Flask-Login
 login_manager = LoginManager()
@@ -150,12 +109,6 @@ login_manager.login_message_category = 'warning'
 @login_manager.user_loader
 def load_user(user_id):
     return Usuario.get_by_id(int(user_id))
-
-@app.before_request
-def init_db():
-    if not hasattr(app, 'db_initialized'):
-        db.init_database()
-        app.db_initialized = True
 
 @app.context_processor
 def inject_globals():
@@ -175,7 +128,6 @@ def require_role(roles):
             if not current_user.is_authenticated:
                 flash('Por favor inicia sesión', 'warning')
                 return redirect(url_for('login'))
-            print(f"DEBUG ROLE: Usuario={current_user.nombre_usuario}, rol_nombre='{current_user.rol_nombre}', Requerido={roles}")
             if current_user.rol_nombre not in roles:
                 flash(f'No tienes permiso para acceder a esta página (rol: {current_user.rol_nombre})', 'error')
                 return redirect(url_for('index'))
@@ -187,49 +139,33 @@ def require_role(roles):
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
-        print("LOGIN DEBUG: Usuario ya autenticado, redirigiendo a index")
         return redirect(url_for('index'))
     
     form = LoginForm()
     if form.validate_on_submit():
         try:
-            print(f"LOGIN DEBUG: Intentando login con email: {form.email.data}")
             
             # Buscar por email O nombre_usuario
             usuario = Usuario.get_by_email_or_username(form.email.data)
-            print(f"LOGIN DEBUG: Usuario encontrado: {usuario is not None}")
             
             if usuario:
-                print(f"LOGIN DEBUG: Usuario datos - ID: {usuario.id_usuario}, Nombre: {usuario.nombre_usuario}, Activo: {usuario.activo}, Rol: {usuario.rol_nombre}")
                 
                 # Probar contraseña
                 password_check = usuario.check_password(form.password.data)
-                print(f"LOGIN DEBUG: Contraseña correcta: {password_check}")
                 
                 if password_check:
-                    print("LOGIN DEBUG: Login exitoso, iniciando sesión...")
                     login_user(usuario, remember=True)
-                    print("LOGIN DEBUG: Sesión iniciada correctamente")
                     
                     siguiente = request.args.get('next')
-                    print(f"LOGIN DEBUG: Next URL: {siguiente}")
-                    
-                    if siguiente and siguiente.startswith('/'):
-                        print(f"LOGIN DEBUG: Redirigiendo a: {siguiente}")
+
+                    if is_safe_url(siguiente):
                         return redirect(siguiente)
                     
-                    print("LOGIN DEBUG: Redirigiendo a index...")
                     flash(f'¡Bienvenido {usuario.nombre_usuario}!', 'success')
                     return redirect(url_for('index'))
-                else:
-                    print("LOGIN DEBUG: Contraseña incorrecta")
-            else:
-                print("LOGIN DEBUG: Usuario no encontrado")
-                
+
         except Exception as e:
-            print(f"LOGIN ERROR: Error durante login: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.exception('Error inesperado en la vista')
             flash(f'Error en el sistema: {str(e)}', 'error')
             return render_template('login.html', form=form)
         
@@ -298,10 +234,8 @@ def registro():
             flash(f'Error al crear la cuenta: {str(e)}', 'error')
     else:
         # Si el formulario no se validó, mostrar errores específicos
-        print(f"DEBUG: Formulario NO validado. Errores: {form.errors}")
         for field_name, field_errors in form.errors.items():
             for error in field_errors:
-                print(f"DEBUG: Error en {field_name}: {error}")
                 flash(f'Error en {field_name}: {error}', 'error')
     
     return render_template('registro.html', form=form)
@@ -315,17 +249,13 @@ def logout():
 
 @app.route('/')
 def index():
-    print("INDEX DEBUG: Entrando a ruta index")
     
     if not current_user.is_authenticated:
-        print("INDEX DEBUG: Usuario no autenticado, redirigiendo a login")
         return redirect(url_for('login'))
     
-    print(f"INDEX DEBUG: Usuario autenticado: {current_user.nombre_usuario}, Rol: {current_user.rol_nombre}")
     
     # Dashboard diferenciado por rol
     if current_user.rol_nombre == 'candidato':
-        print("INDEX DEBUG: Es candidato, verificando perfil...")
         # Verificar si el candidato tiene perfil completo
         try:
             with db.get_connection() as conn:
@@ -334,14 +264,11 @@ def index():
                 candidato_row = cursor.fetchone()
             
             if not candidato_row:
-                print("INDEX DEBUG: Candidato sin perfil, redirigiendo a completar perfil")
                 flash('Debes completar tu perfil de candidato para continuar', 'warning')
                 return redirect(url_for('completar_perfil_candidato'))
             
             # Candidatos ven cargos disponibles
-            print("INDEX DEBUG: Obteniendo cargos activos...")
             cargos = Cargo.get_all(estado='Activo')
-            print(f"INDEX DEBUG: Cargos encontrados: {len(cargos)}")
             
             # Extraer nombre y apellido del candidato
             candidato_nombre = candidato_row.get('nombre', '') if isinstance(candidato_row, dict) else candidato_row[1] if len(candidato_row) > 1 else ''
@@ -350,23 +277,16 @@ def index():
             
             return render_template('candidato/dashboard.html', cargos=cargos, candidato_nombre=candidato_nombre_completo)
         except Exception as e:
-            print(f"INDEX ERROR: Error en dashboard candidato: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.exception('Error inesperado en la vista')
             flash(f'Error al cargar dashboard: {str(e)}', 'error')
             return render_template('candidato/dashboard.html', cargos=[], candidato_nombre=current_user.nombre_usuario)
     else:
-        print("INDEX DEBUG: Es admin/reclutador/gerente, obteniendo estadísticas...")
         # Administrador, reclutador y gerente ven estadísticas
         try:
-            print("INDEX DEBUG: Llamando a EstadisticasRRHH.get_dashboard_stats()...")
             stats = EstadisticasRRHH.get_dashboard_stats()
-            print(f"INDEX DEBUG: Estadísticas obtenidas: {stats}")
             return render_template('index.html', stats=stats)
         except Exception as e:
-            print(f"INDEX ERROR: Error en EstadisticasRRHH.get_dashboard_stats(): {e}")
-            import traceback
-            traceback.print_exc()
+            logger.exception('Error inesperado en la vista')
             # Estadísticas por defecto si hay error
             stats = {
                 'total_candidatos': 0,
@@ -408,10 +328,10 @@ def completar_perfil_candidato():
             
             # Cargar referencias existentes
             cursor.execute('''
-                SELECT id_referencia, nombre, telefono, relacion, descripcion 
+                SELECT id, nombre, telefono, relacion, descripcion 
                 FROM referencias_personales 
                 WHERE cedula = %s 
-                ORDER BY id_referencia
+                ORDER BY id
             ''', (candidato.cedula,))
             referencias = [Referencia.from_row(r) for r in cursor.fetchall()]
             
@@ -429,12 +349,10 @@ def completar_perfil_candidato():
                 form.cedula.data = candidato.cedula
                 form.nombre.data = candidato.nombre
                 form.apellido.data = candidato.apellido
-                form.telefono.data = candidato.telefono
-                form.direccion_domicilio.data = candidato.direccion_domicilio
+                form.direccion.data = candidato.direccion
                 form.resumen.data = candidato.resumen
                 form.habilidades.data = ', '.join(candidato.habilidades) if candidato.habilidades else ''
                 form.experiencia_anos.data = candidato.experiencia_anos
-                form.nivel_educativo.data = candidato.nivel_educativo
                 form.disponibilidad.data = candidato.disponibilidad
                 form.salario_esperado.data = candidato.salario_esperado
     
@@ -448,12 +366,10 @@ def completar_perfil_candidato():
                         nombre=form.nombre.data,
                         apellido=form.apellido.data,
                         email=current_user.email,
-                        telefono=form.telefono.data,
                         resumen=form.resumen.data,
                         habilidades=[h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else [],
                         experiencia_anos=form.experiencia_anos.data or 0,
-                        nivel_educativo=form.nivel_educativo.data,
-                        direccion_domicilio=form.direccion_domicilio.data,
+                        direccion=form.direccion.data,
                         disponibilidad=form.disponibilidad.data,
                         salario_esperado=form.salario_esperado.data or 0.0
                     )
@@ -461,12 +377,10 @@ def completar_perfil_candidato():
                     # Actualizar datos existentes
                     candidato.nombre = form.nombre.data
                     candidato.apellido = form.apellido.data
-                    candidato.telefono = form.telefono.data
                     candidato.resumen = form.resumen.data
                     candidato.habilidades = [h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else []
                     candidato.experiencia_anos = form.experiencia_anos.data or 0
-                    candidato.nivel_educativo = form.nivel_educativo.data
-                    candidato.direccion_domicilio = form.direccion_domicilio.data
+                    candidato.direccion = form.direccion.data
                     candidato.disponibilidad = form.disponibilidad.data
                     candidato.salario_esperado = form.salario_esperado.data or 0.0
                 
@@ -508,60 +422,7 @@ def completar_perfil_candidato():
                         exp.save()
                 
                 # Manejar archivo de currículum
-                if 'curriculum' in request.files:
-                    curriculum_file = request.files['curriculum']
-                    if curriculum_file and curriculum_file.filename != '':
-                        # Validar archivo
-                        if not curriculum_file.filename.lower().endswith('.pdf'):
-                            flash('Solo se permiten archivos PDF', 'error')
-                            return render_template('candidato/completar_perfil.html', 
-                                                 form=form, 
-                                                 referencias_forms=referencias_forms,
-                                                 experiencias_forms=experiencias_forms,
-                                                 candidato=candidato,
-                                                 referencias=referencias,
-                                                 experiencias=experiencias,
-                                                 titulo='Completar Perfil')
-                        
-                        # Validar tamaño (máximo 5 MB)
-                        MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
-                        curriculum_file.seek(0, os.SEEK_END)
-                        file_size = curriculum_file.tell()
-                        if file_size > MAX_FILE_SIZE:
-                            flash('El archivo debe pesar menos de 5 MB', 'error')
-                            return render_template('candidato/completar_perfil.html', 
-                                                 form=form, 
-                                                 referencias_forms=referencias_forms,
-                                                 experiencias_forms=experiencias_forms,
-                                                 candidato=candidato,
-                                                 referencias=referencias,
-                                                 experiencias=experiencias,
-                                                 titulo='Completar Perfil')
-                        curriculum_file.seek(0)
-                        
-                        # Guardar archivo
-                        upload_dir = os.path.join(os.path.dirname(__file__), 'uploads', 'curriculum')
-                        os.makedirs(upload_dir, exist_ok=True)
-                        filename = secure_filename(f"{candidato.cedula}_{candidato.nombre}_{candidato.apellido}.pdf")
-                        curriculum_path = os.path.join(upload_dir, filename)
-                        curriculum_file.save(curriculum_path)
-                        
-                        # TEMPORALMENTE DESACTIVADO - Subida de CV
-                        # Guardar registro del documento en la base de datos
-                        # try:
-                        #     with db.get_connection() as conn:
-                        #         cursor = conn.cursor()
-                        #         print(f"Intentando insertar documento: {filename}")
-                        #         cursor.execute('''
-                        #             INSERT INTO documentos (id_postulacion, tipo_documento, nombre_archivo, ruta_archivo, tamano_archivo)
-                        #             VALUES (%s, %s, %s, %s, %s)
-                        #         ''', (None, 'curriculum', filename, f'uploads/curriculum/{filename}', os.path.getsize(curriculum_path)))
-                        #         conn.commit()
-                        #         print("Documento insertado correctamente")
-                        # except Exception as doc_error:
-                        #     print(f"Error al insertar documento: {str(doc_error)}")
-                        #     flash(f'Error al guardar el registro del documento: {str(doc_error)}', 'error')
-                        print("Subida de CV temporalmente desactivada")
+                _guardar_curriculum(request.files.get('curriculum'), candidato.cedula)
                 
                 flash(' Perfil de candidato completado exitosamente', 'success')
                 return redirect(url_for('index'))
@@ -636,12 +497,12 @@ def mis_postulaciones():
     
     return render_template('candidato/mis_postulaciones.html', postulaciones=postulaciones)
 
-@app.route('/postular/<int:cargo_id>', methods=['GET', 'POST'])
+@app.route('/postular/<int:id_cargo>', methods=['GET', 'POST'])
 @login_required
 @require_role(['candidato'])
-def postular_a_cargo(cargo_id):
+def postular_a_cargo(id_cargo):
     """Formulario para que el candidato se postule a una vacante"""
-    cargo = Cargo.get_by_id(cargo_id)
+    cargo = Cargo.get_by_id(id_cargo)
     if not cargo or cargo.estado != 'Activo':
         flash('La vacante no está disponible', 'error')
         return redirect(url_for('cargos_candidato'))
@@ -665,7 +526,7 @@ def postular_a_cargo(cargo_id):
             cursor.execute('''
                 SELECT id_postulacion FROM postulaciones 
                 WHERE cedula = %s AND id_cargo = %s
-            ''', (candidato['cedula'], cargo_id))
+            ''', (candidato['cedula'], id_cargo))
             existe = cursor.fetchone()
         
         if existe:
@@ -678,7 +539,7 @@ def postular_a_cargo(cargo_id):
             cursor.execute('''
                 INSERT INTO postulaciones (cedula, id_cargo, estado, fuente_reclutamiento, fecha_postulacion)
                 VALUES (%s, %s, %s, %s, NOW())
-            ''', (candidato['cedula'], cargo_id, 'Recibido', 'Web corporativa'))
+            ''', (candidato['cedula'], id_cargo, 'recibido', 'Web corporativa'))
             conn.commit()
         
         flash(f'¡Postulación enviada exitosamente a {cargo.nombre}!', 'success')
@@ -699,13 +560,11 @@ def lista_cargos():
 @login_required
 @require_role(['admin', 'reclutador', 'gerente'])
 def nuevo_cargo():
-    print("CARGO DEBUG: Entrando a nuevo_cargo()")
     form = CargoForm()
-    print(f"CARGO DEBUG: Formulario creado, validate_on_submit: {form.validate_on_submit()}")
-    
+    form.id_sucursal.choices = _sucursales_choices()
+
     if form.validate_on_submit():
         try:
-            print(f"CARGO DEBUG: Datos del formulario: nombre={form.nombre.data}, depto={form.departamento.data}")
             cargo = Cargo(
                 nombre=form.nombre.data,
                 descripcion=form.descripcion.data,
@@ -717,20 +576,15 @@ def nuevo_cargo():
                 estado=form.estado.data,
                 fecha_cierre=form.fecha_cierre.data
             )
-            print(f"CARGO DEBUG: Cargo creado, llamando save()...")
             cargo.save()
-            print(f"CARGO DEBUG: Cargo guardado exitosamente")
             flash('✅ Vacante creada exitosamente', 'success')
             return redirect(url_for('lista_cargos'))
         except Exception as e:
-            print(f"CARGO ERROR: Error al crear cargo: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.exception('Error inesperado en la vista')
             flash(f'❌ Error al crear vacante: {str(e)}', 'error')
             return render_template('cargos/formulario.html', form=form, titulo='Nueva Vacante')
     else:
         if request.method == 'POST':
-            print(f"CARGO DEBUG: Formulario no validado. Errores: {form.errors}")
             for field_name, field_errors in form.errors.items():
                 for error in field_errors:
                     flash(f'Error en {field_name}: {error}', 'error')
@@ -753,6 +607,7 @@ def editar_cargo(id):
             cargo.fecha_cierre = None
     
     form = CargoForm(obj=cargo)
+    form.id_sucursal.choices = _sucursales_choices()
     if form.validate_on_submit():
         cargo.nombre = form.nombre.data
         cargo.descripcion = form.descripcion.data
@@ -804,7 +659,7 @@ def eliminar_cargo(id):
             # Verificar si hay postulaciones asociadas
             with db.get_connection() as conn:
                 cursor = conn.cursor()
-                cursor.execute('SELECT COUNT(*) as count FROM postulaciones WHERE cargo_id = %s', (cargo.id_cargo,))
+                cursor.execute('SELECT COUNT(*) as count FROM postulaciones WHERE id_cargo = %s', (cargo.id_cargo,))
                 result = cursor.fetchone()
                 
                 if result['count'] > 0:
@@ -869,10 +724,10 @@ def actualizar_perfil_candidato():
     with db.get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute('''
-            SELECT id_referencia, nombre, telefono, relacion, descripcion 
+            SELECT id, nombre, telefono, relacion, descripcion 
             FROM referencias_personales 
             WHERE cedula = %s 
-            ORDER BY id_referencia
+            ORDER BY id
         ''', (candidato.cedula,))
         referencias = [Referencia.from_row(r) for r in cursor.fetchall()]
         
@@ -885,6 +740,7 @@ def actualizar_perfil_candidato():
         experiencias = [Experiencia.from_row(r) for r in cursor.fetchall()]
     
     form = CandidatoForm(obj=candidato)
+    form.id_cargo.choices = _cargos_choices()
     
     # Pre-llenar el formulario con los datos del candidato
     if request.method == 'GET':
@@ -892,11 +748,9 @@ def actualizar_perfil_candidato():
         form.nombre.data = candidato.nombre
         form.apellido.data = candidato.apellido
         form.email.data = candidato.email
-        form.telefono.data = candidato.telefono
         form.resumen.data = candidato.resumen
         form.habilidades.data = ', '.join(candidato.habilidades) if candidato.habilidades else ''
-        form.nivel_educativo.data = candidato.nivel_educativo
-        form.direccion_domicilio.data = candidato.direccion_domicilio
+        form.direccion.data = candidato.direccion
         form.disponibilidad.data = candidato.disponibilidad
         form.salario_esperado.data = candidato.salario_esperado
     
@@ -906,11 +760,9 @@ def actualizar_perfil_candidato():
                 # Actualizar datos del candidato
                 candidato.nombre = form.nombre.data
                 candidato.apellido = form.apellido.data
-                candidato.telefono = form.telefono.data
                 candidato.resumen = form.resumen.data
                 candidato.habilidades = [h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else []
-                candidato.nivel_educativo = form.nivel_educativo.data
-                candidato.direccion_domicilio = form.direccion_domicilio.data
+                candidato.direccion = form.direccion.data
                 candidato.disponibilidad = form.disponibilidad.data
                 candidato.salario_esperado = form.salario_esperado.data or 0.0
                 
@@ -983,6 +835,7 @@ def detalle_candidato(cedula):
 @require_role(['admin', 'reclutador', 'gerente'])
 def nuevo_candidato():
     form = CandidatoForm()
+    form.id_cargo.choices = _cargos_choices()
     
     # Crear formularios de referencias y experiencias (3 cada uno)
     referencias_forms = [ReferenciaForm(prefix=f'ref_{i}') for i in range(3)]
@@ -996,15 +849,12 @@ def nuevo_candidato():
                 nombre=form.nombre.data,
                 apellido=form.apellido.data,
                 email=form.email.data,
-                telefono=form.telefono.data,
                 resumen=form.resumen.data,
                 habilidades=[h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else [],
                 experiencia_anos=form.experiencia_anos.data or 0,
-                nivel_educativo=form.nivel_educativo.data,
-                direccion_domicilio=form.direccion_domicilio.data,
+                direccion=form.direccion.data,
                 disponibilidad=form.disponibilidad.data,
-                salario_esperado=form.salario_esperado.data or 0.0,
-                cargo_id=form.cargo_id.data
+                salario_esperado=form.salario_esperado.data or 0.0
             )
             candidato.save()
             
@@ -1038,60 +888,13 @@ def nuevo_candidato():
                     exp.save()
             
             # Manejar archivo de currículum
-            if 'curriculum' in request.files:
-                curriculum_file = request.files['curriculum']
-                if curriculum_file and curriculum_file.filename != '':
-                    # Validar archivo
-                    if not curriculum_file.filename.lower().endswith('.pdf'):
-                        flash('Solo se permiten archivos PDF', 'error')
-                        return render_template('candidatos/formulario.html', 
-                                             form=form, 
-                                             referencias_forms=referencias_forms,
-                                             experiencias_forms=experiencias_forms,
-                                             titulo='Nuevo Candidato')
-                    
-                    # Validar tamaño (máximo 5 MB)
-                    MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
-                    curriculum_file.seek(0, os.SEEK_END)
-                    file_size = curriculum_file.tell()
-                    if file_size > MAX_FILE_SIZE:
-                        flash('El archivo debe pesar menos de 5 MB', 'error')
-                        return render_template('candidatos/formulario.html', 
-                                             form=form, 
-                                             referencias_forms=referencias_forms,
-                                             experiencias_forms=experiencias_forms,
-                                             titulo='Nuevo Candidato')
-                    curriculum_file.seek(0)
-                    
-                    # Guardar archivo
-                    upload_dir = os.path.join(os.path.dirname(__file__), 'uploads', 'curriculum')
-                    os.makedirs(upload_dir, exist_ok=True)
-                    filename = secure_filename(f"{candidato.cedula}_{candidato.nombre}_{candidato.apellido}.pdf")
-                    curriculum_path = os.path.join(upload_dir, filename)
-                    curriculum_file.save(curriculum_path)
-                    
-                    # TEMPORALMENTE DESACTIVADO - Subida de CV
-                    # Guardar registro del documento en la base de datos
-                    # try:
-                    #     with db.get_connection() as conn:
-                    #         cursor = conn.cursor()
-                    #         print(f"Intentando insertar documento: {filename}")
-                    #         cursor.execute('''
-                    #             INSERT INTO documentos (id_postulacion, tipo_documento, nombre_archivo, ruta_archivo, tamano_archivo)
-                    #             VALUES (%s, %s, %s, %s, %s)
-                    #         ''', (None, 'curriculum', filename, f'uploads/curriculum/{filename}', os.path.getsize(curriculum_path)))
-                    #         conn.commit()
-                    #         print("Documento insertado correctamente")
-                    # except Exception as doc_error:
-                    #     print(f"Error al insertar documento: {str(doc_error)}")
-                    #     flash(f'Error al guardar el registro del documento: {str(doc_error)}', 'error')
-                    print("Subida de CV temporalmente desactivada")
+            _guardar_curriculum(request.files.get('curriculum'), candidato.cedula)
             
             # Crear postulación automática
             postulacion = Postulacion(
-                candidato_cedula=form.cedula.data,
-                cargo_id=form.cargo_id.data,
-                estado='Recibido',
+                cedula=form.cedula.data,
+                id_cargo=form.id_cargo.data,
+                estado='recibido',
                 fuente_reclutamiento='Web corporativa'
             )
             postulacion.save()
@@ -1124,10 +927,10 @@ def editar_candidato(cedula):
     with db.get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute('''
-            SELECT id_referencia, nombre, telefono, relacion, descripcion 
+            SELECT id, nombre, telefono, relacion, descripcion 
             FROM referencias_personales 
             WHERE cedula = %s 
-            ORDER BY id_referencia
+            ORDER BY id
         ''', (candidato.cedula,))
         referencias = [Referencia.from_row(r) for r in cursor.fetchall()]
         
@@ -1144,6 +947,7 @@ def editar_candidato(cedula):
     experiencias_forms = [ExperienciaForm(prefix=f'exp_{i}') for i in range(3)]
     
     form = CandidatoForm(obj=candidato)
+    form.id_cargo.choices = _cargos_choices()
     
     if request.method == 'POST':
         if form.validate_on_submit():
@@ -1151,15 +955,12 @@ def editar_candidato(cedula):
             candidato.nombre = form.nombre.data
             candidato.apellido = form.apellido.data
             candidato.email = form.email.data
-            candidato.telefono = form.telefono.data
             candidato.resumen = form.resumen.data
             candidato.habilidades = [h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else []
             candidato.experiencia_anos = form.experiencia_anos.data or 0
-            candidato.nivel_educativo = form.nivel_educativo.data
-            candidato.direccion_domicilio = form.direccion_domicilio.data
+            candidato.direccion = form.direccion.data
             candidato.disponibilidad = form.disponibilidad.data
             candidato.salario_esperado = form.salario_esperado.data or 0.0
-            candidato.cargo_id = form.cargo_id.data
             
             candidato.save()
             
@@ -1253,7 +1054,7 @@ def eliminar_candidato(cedula):
                 cursor.execute('DELETE FROM experiencias WHERE cedula = %s', (candidato.cedula,))
                 
                 # Eliminar postulaciones
-                cursor.execute('DELETE FROM postulaciones WHERE candidato_cedula = %s', (candidato.cedula,))
+                cursor.execute('DELETE FROM postulaciones WHERE cedula = %s', (candidato.cedula,))
                 
                 # Eliminar documentos
                 cursor.execute('DELETE FROM documentos WHERE cedula = %s', (candidato.cedula,))
@@ -1306,10 +1107,12 @@ def lista_postulaciones():
 @require_role(['admin', 'reclutador', 'gerente'])
 def nueva_postulacion():
     form = PostulacionForm()
+    form.id_cargo.choices = _cargos_choices()
+    form.estado.choices = _estados_choices()
     if form.validate_on_submit():
         postulacion = Postulacion(
-            candidato_cedula=form.candidato_cedula.data,
-            cargo_id=form.cargo_id.data,
+            cedula=form.cedula.data,
+            id_cargo=form.id_cargo.data,
             estado=form.estado.data,
             fuente_reclutamiento=form.fuente_reclutamiento.data,
             notas=form.notas.data,
@@ -1421,6 +1224,47 @@ def eliminar_postulacion(id):
     return redirect(url_for('lista_postulaciones'))
 
 
+# ============ DESCARGA DE DOCUMENTOS (CVs) ============
+@app.route('/documentos/<int:id_documento>/descargar')
+@login_required
+def descargar_documento(id_documento):
+    """Descarga autenticada de un documento almacenado en UPLOAD_FOLDER."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            '''
+            SELECT id_documento, cedula, nombre_archivo, ruta_archivo
+              FROM documentos
+             WHERE id_documento = %s
+            ''',
+            (id_documento,),
+        )
+        documento = cursor.fetchone()
+
+    if not documento:
+        abort(404)
+
+    if current_user.rol_nombre not in ('admin', 'reclutador', 'gerente'):
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('SELECT cedula FROM candidatos WHERE email = %s LIMIT 1',
+                           (current_user.email,))
+            propio = cursor.fetchone()
+        if not propio or propio['cedula'] != documento['cedula']:
+            abort(403)
+
+    ruta_fisica = os.path.join(Config.UPLOAD_FOLDER, documento['ruta_archivo'])
+    if not os.path.isfile(ruta_fisica):
+        abort(404)
+
+    return send_from_directory(
+        Config.UPLOAD_FOLDER,
+        documento['ruta_archivo'],
+        as_attachment=True,
+        download_name=documento['nombre_archivo'],
+    )
+
+
 # ============ RUTAS DE REPORTES PDF ============
 @app.route('/reportes')
 @login_required
@@ -1437,11 +1281,11 @@ def reportes():
 def reporte_candidatos_pdf():
     """Generar reporte PDF de candidatos"""
     try:
-        cargo_id = request.form.get('cargo_id')
+        id_cargo = request.form.get('id_cargo')
         cargo_nombre = "Todas las Vacantes"
         
-        if cargo_id and cargo_id != '':
-            cargo = Cargo.get_by_id(int(cargo_id))
+        if id_cargo and id_cargo != '':
+            cargo = Cargo.get_by_id(int(id_cargo))
             if cargo:
                 cargo_nombre = f"{cargo.nombre} - {cargo.departamento}"
         
@@ -1449,7 +1293,7 @@ def reporte_candidatos_pdf():
         from report_generator import ReportGenerator, create_pdf_response
         
         buffer = ReportGenerator.generate_candidatos_por_vacante_report(
-            cargo_id=int(cargo_id) if cargo_id else None,
+            id_cargo=int(id_cargo) if id_cargo else None,
             cargo_nombre=cargo_nombre
         )
         
@@ -1503,14 +1347,9 @@ def lista_usuarios():
         cursor = conn.cursor()
         cursor.execute('''
             SELECT u.id_usuario, u.nombre_usuario, u.email, u.rol_id, u.activo, u.created_at,
-                   CASE u.rol_id
-                       WHEN 1 THEN 'Administrador'
-                       WHEN 2 THEN 'Reclutador'
-                       WHEN 3 THEN 'Gerente RRHH'
-                       WHEN 4 THEN 'Candidato'
-                       ELSE 'Desconocido'
-                   END as rol_nombre
+                   r.nombre AS rol_nombre
             FROM usuarios u
+            LEFT JOIN roles r ON r.id_rol = u.rol_id
             ORDER BY u.created_at DESC
         ''')
         usuarios = cursor.fetchall()
@@ -1581,84 +1420,6 @@ def crear_usuario_admin():
     
     return render_template('admin/usuarios_crear.html', form=form)
 # ============ HEALTH CHECK PARA RENDER ============
-@app.route('/debug/auth')
-def debug_auth_endpoint():
-    """Endpoint de diagnóstico para autenticación"""
-    try:
-        from datetime import datetime
-        from database import db, get_db_type
-        from models import Usuario
-        
-        debug_info = {
-            'timestamp': datetime.now().isoformat(),
-            'db_type': get_db_type(),
-            'connection_test': False,
-            'users_count': 0,
-            'roles_count': 0,
-            'admin_user': None,
-            'error': None
-        }
-        
-        # Probar conexión
-        try:
-            with db.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT 1 as test, NOW() as tiempo")
-                result = cursor.fetchone()
-                debug_info['connection_test'] = True
-                debug_info['connection_result'] = str(result)
-        except Exception as e:
-            debug_info['error'] = f"Connection error: {str(e)}"
-            return jsonify(debug_info)
-        
-        # Contar usuarios
-        try:
-            with db.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT COUNT(*) as count FROM usuarios")
-                result = cursor.fetchone()
-                debug_info['users_count'] = result['count'] if isinstance(result, dict) else result[0]
-        except Exception as e:
-            debug_info['error'] = f"Users count error: {str(e)}"
-        
-        # Contar roles
-        try:
-            with db.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT COUNT(*) as count FROM roles")
-                result = cursor.fetchone()
-                debug_info['roles_count'] = result['count'] if isinstance(result, dict) else result[0]
-        except Exception as e:
-            debug_info['error'] = f"Roles count error: {str(e)}"
-        
-        # Probar usuario admin
-        try:
-            admin_user = Usuario.get_by_email_or_username('admin@reclutamiento.com')
-            if admin_user:
-                debug_info['admin_user'] = {
-                    'id': admin_user.id_usuario,
-                    'username': admin_user.nombre_usuario,
-                    'email': admin_user.email,
-                    'active': admin_user.activo,
-                    'role': admin_user.rol_nombre,
-                    'password_hash_length': len(admin_user.password_hash) if admin_user.password_hash else 0
-                }
-                
-                # Probar contraseña
-                debug_info['admin_user']['password_check'] = admin_user.check_password('Admin123!')
-            else:
-                debug_info['admin_user'] = 'NOT_FOUND'
-        except Exception as e:
-            debug_info['error'] = f"Admin user error: {str(e)}"
-        
-        return jsonify(debug_info)
-        
-    except Exception as e:
-        return jsonify({
-            'error': f"General error: {str(e)}",
-            'timestamp': datetime.now().isoformat()
-        }), 500
-
 @app.route('/api/health')
 def health_check():
     """Endpoint para verificar que la app está viva (usado por Render)"""
@@ -1685,7 +1446,7 @@ def health_check():
 
 if __name__ == '__main__':
     # Configuración para desarrollo local
-    app.run(debug=True, port=5000)
+    app.run(debug=Config.DEBUG, host=Config.HOST, port=Config.PORT)
 else:
     # Configuración para producción (Render.com)
     # Render establece las variables de entorno automáticamente

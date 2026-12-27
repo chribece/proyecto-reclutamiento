@@ -1,7 +1,6 @@
 from flask_wtf import FlaskForm
-from wtforms import StringField, TextAreaField, SelectField, FloatField, IntegerField, DateField, EmailField, FieldList, FormField, BooleanField, PasswordField
+from wtforms import StringField, TextAreaField, SelectField, FloatField, IntegerField, DateField, EmailField, BooleanField, PasswordField
 from wtforms.validators import DataRequired, Email, Optional, NumberRange, Length, Regexp, EqualTo, ValidationError
-from datetime import date
 
 
 class LoginForm(FlaskForm):
@@ -13,7 +12,7 @@ class LoginForm(FlaskForm):
         DataRequired(message='La contraseña es obligatoria'),
         Length(min=6, message='La contraseña debe tener al menos 6 caracteres')
     ])
-    
+
     def validate_email(self, field):
         from models import Usuario
         # Buscar por email O nombre_usuario
@@ -39,7 +38,7 @@ class RegisterForm(FlaskForm):
     rol = SelectField('Rol', coerce=int, choices=[
         (4, 'Candidato')  # Solo Candidato disponible para registro público
     ], default=4, validators=[DataRequired()])
-    
+
     def validate_email(self, field):
         from models import Usuario
         if Usuario.get_by_email(field.data):
@@ -61,26 +60,15 @@ class CargoForm(FlaskForm):
         ('Freelance', 'Freelance'),
         ('Prácticas', 'Prácticas')
     ], validators=[DataRequired()])
-    id_sucursal = SelectField('Sucursal', coerce=int, validators=[DataRequired(message='Debe seleccionar una sucursal')])
+    # Las opciones las inyecta la vista (ningún formulario consulta la BD)
+    id_sucursal = SelectField('Sucursal', coerce=int, choices=[],
+                              validators=[DataRequired(message='Debe seleccionar una sucursal')])
     estado = SelectField('Estado', choices=[
         ('Activo', 'Activo'),
         ('Pausado', 'Pausado'),
         ('Cerrado', 'Cerrado')
     ], default='Activo')
     fecha_cierre = DateField('Fecha de Cierre', validators=[Optional()], format='%Y-%m-%d')
-    
-    def __init__(self, *args, **kwargs):
-        super(CargoForm, self).__init__(*args, **kwargs)
-        # Cargar sucursales disponibles
-        from database import db, get_db_type
-        with db.get_connection() as conn:
-            cursor = conn.cursor()
-            # Usar valor correcto según tipo de BD
-            if get_db_type() == 'postgresql':
-                cursor.execute('SELECT id_sucursal, nombre FROM sucursales WHERE activa = TRUE ORDER BY nombre')
-            else:
-                cursor.execute('SELECT id_sucursal, nombre FROM sucursales WHERE activa = 1 ORDER BY nombre')
-            self.id_sucursal.choices = [(row['id_sucursal'], row['nombre']) for row in cursor.fetchall()]
 
 
 class ReferenciaForm(FlaskForm):
@@ -108,24 +96,16 @@ class CandidatoForm(FlaskForm):
     nombre = StringField('Nombre', validators=[DataRequired(), Length(min=2, max=50)])
     apellido = StringField('Apellido', validators=[DataRequired(), Length(min=2, max=50)])
     email = EmailField('Email', validators=[DataRequired(), Email()])
-    telefono = StringField('Teléfono', validators=[Optional(), Regexp(r'^\d{10}$', message='El teléfono debe tener máximo 10 dígitos numéricos'), Length(max=10)])
-    
-    # Vacante a aplicar (solo para administradores)
-    cargo_id = SelectField('Vacante a la que aplica', coerce=int, validators=[Optional()])
-    
+
+    # Vacante a aplicar (solo para administradores); las opciones las inyecta la vista
+    id_cargo = SelectField('Vacante a la que aplica', coerce=int, choices=[],
+                           validators=[Optional()])
+
     # Información profesional
     resumen = TextAreaField('Resumen Profesional', validators=[Optional(), Length(max=3000)])
     habilidades = StringField('Habilidades (separadas por coma)', validators=[Optional(), Length(max=500)])
     experiencia_anos = IntegerField('Años de Experiencia Total', validators=[Optional(), NumberRange(min=0, max=50)])
-    nivel_educativo = SelectField('Nivel Educativo', choices=[
-        ('', 'Seleccione...'),
-        ('Bachiller', 'Bachiller'),
-        ('Técnico', 'Técnico'),
-        ('Universitario', 'Universitario'),
-        ('Posgrado', 'Posgrado'),
-        ('Doctorado', 'Doctorado')
-    ], validators=[Optional()])
-    direccion_domicilio = StringField('Dirección de Domicilio', validators=[Optional(), Length(max=100)])
+    direccion = StringField('Dirección de Domicilio', validators=[Optional(), Length(max=150)])
     disponibilidad = SelectField('Disponibilidad', choices=[
         ('Inmediata', 'Inmediata'),
         ('2 semanas', '2 semanas'),
@@ -133,18 +113,10 @@ class CandidatoForm(FlaskForm):
         ('Más de 1 mes', 'Más de 1 mes')
     ], default='2 semanas')
     salario_esperado = FloatField('Salario Esperado', validators=[Optional(), NumberRange(min=0)])
-    
-    def __init__(self, *args, **kwargs):
-        super(CandidatoForm, self).__init__(*args, **kwargs)
-        # Cargar vacantes disponibles solo si se necesita
-        if hasattr(self, 'cargo_id') and self.cargo_id.validators:
-            from models import Cargo
-            self.cargo_id.choices = [(c.id_cargo, f"{c.nombre} - {c.departamento}") 
-                                    for c in Cargo.get_all(estado='Activo')]
 
 
 class CandidatoRegistroForm(FlaskForm):
-    """Formulario específico para registro de candidatos (sin cargo_id)"""
+    """Formulario específico para registro de candidatos (sin vacante asociada)"""
     # Datos personales
     cedula = StringField('Cédula (10 dígitos)', validators=[
         DataRequired(),
@@ -153,21 +125,12 @@ class CandidatoRegistroForm(FlaskForm):
     nombre = StringField('Nombre', validators=[DataRequired(), Length(min=2, max=50)])
     apellido = StringField('Apellido', validators=[DataRequired(), Length(min=2, max=50)])
     email = EmailField('Email', validators=[Optional()])  # Hacer opcional para candidatos
-    telefono = StringField('Teléfono', validators=[Optional(), Regexp(r'^\d{7,10}$', message='El teléfono debe tener entre 7 y 10 dígitos numéricos'), Length(min=7, max=10)])
-    
+
     # Información profesional
     resumen = TextAreaField('Resumen Profesional', validators=[Optional(), Length(max=3000)])
     habilidades = StringField('Habilidades (separadas por coma)', validators=[Optional(), Length(max=500)])
     experiencia_anos = IntegerField('Años de Experiencia Total', validators=[Optional(), NumberRange(min=0, max=50)])
-    nivel_educativo = SelectField('Nivel Educativo', choices=[
-        ('', 'Seleccione...'),
-        ('Bachiller', 'Bachiller'),
-        ('Técnico', 'Técnico'),
-        ('Universitario', 'Universitario'),
-        ('Posgrado', 'Posgrado'),
-        ('Doctorado', 'Doctorado')
-    ], validators=[Optional()])
-    direccion_domicilio = StringField('Dirección de Domicilio', validators=[Optional(), Length(max=100)])
+    direccion = StringField('Dirección de Domicilio', validators=[Optional(), Length(max=150)])
     disponibilidad = SelectField('Disponibilidad', choices=[
         ('Inmediata', 'Inmediata'),
         ('2 semanas', '2 semanas'),
@@ -178,9 +141,11 @@ class CandidatoRegistroForm(FlaskForm):
 
 
 class PostulacionForm(FlaskForm):
-    candidato_cedula = StringField('Cédula Candidato', validators=[DataRequired(), Length(min=10, max=10)])
-    cargo_id = SelectField('Cargo', coerce=int, validators=[DataRequired()])
-    estado = SelectField('Estado', coerce=str, validators=[DataRequired()])
+    cedula = StringField('Cédula Candidato', validators=[DataRequired(), Length(min=10, max=10)])
+    # Las opciones de cargo y estado las inyecta la vista desde la BD
+    id_cargo = SelectField('Cargo', coerce=int, choices=[], validators=[DataRequired()])
+    estado = SelectField('Estado', coerce=str, choices=[], default='recibido',
+                         validators=[DataRequired()])
     fuente_reclutamiento = SelectField('Fuente de Reclutamiento', choices=[
         ('', 'Seleccione una fuente...'),
         ('LinkedIn', 'LinkedIn'),
@@ -191,28 +156,6 @@ class PostulacionForm(FlaskForm):
     ], validators=[Optional()])
     notas = TextAreaField('Notas', validators=[Optional(), Length(max=2000)])
     puntaje_evaluacion = IntegerField('Puntaje (1-10)', validators=[Optional(), NumberRange(min=1, max=10)])
-    
-    def __init__(self, *args, **kwargs):
-        super(PostulacionForm, self).__init__(*args, **kwargs)
-        from models import Cargo
-        
-        # Cargar cargos activos
-        self.cargo_id.choices = [(c.id_cargo, f"{c.nombre} ({c.departamento})") 
-                                for c in Cargo.get_all(estado='Activo')]
-        
-        # Usar estados corregidos de la base de datos (sin tildes)
-        estados_correctos = [
-            ('Recibido', 'Recibido'),
-            ('En revision', 'En revision'),
-            ('Entrevista tecnica', 'Entrevista tecnica'),
-            ('Entrevista RRHH', 'Entrevista RRHH'),
-            ('Oferta', 'Oferta'),
-            ('Contratado', 'Contratado'),
-            ('Rechazado', 'Rechazado'),
-            ('Descartado', 'Descartado')
-        ]
-        self.estado.choices = estados_correctos
-        self.estado.default = 'Recibido'
 
 
 class BusquedaCandidatoForm(FlaskForm):

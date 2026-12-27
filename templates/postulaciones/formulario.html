@@ -15,19 +15,19 @@
             
             <div class="form-group">
                 
-                {{ form.candidato_cedula.label(class="form-label") }}
-                {{ form.candidato_cedula(class="form-control", placeholder="Ej: 1712345678") }}
+                {{ form.cedula.label(class="form-label") }}
+                {{ form.cedula(class="form-control", placeholder="Ej: 1712345678") }}
                 
-                {% if form.candidato_cedula.errors %}
-                    <span style="color: var(--color-danger);">{{ form.candidato_cedula.errors[0] }}</span>
+                {% if form.cedula.errors %}
+                    <span style="color: var(--color-danger);">{{ form.cedula.errors[0] }}</span>
                 {% endif %}
             </div>
 
             <div class="form-group">
-                {{ form.cargo_id.label(class="form-label") }}
-                {{ form.cargo_id(class="form-control form-select") }}
-                {% if form.cargo_id.errors %}
-                    <span style="color: var(--color-danger);">{{ form.cargo_id.errors[0] }}</span>
+                {{ form.id_cargo.label(class="form-label") }}
+                {{ form.id_cargo(class="form-control form-select") }}
+                {% if form.id_cargo.errors %}
+                    <span style="color: var(--color-danger);">{{ form.id_cargo.errors[0] }}</span>
                 {% endif %}
             </div>
 

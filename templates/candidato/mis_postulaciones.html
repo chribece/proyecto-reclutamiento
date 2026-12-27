@@ -51,31 +51,31 @@
 
             <div class="timeline-estado">
                 {% set estado_actual = post.estado|string %}
-                <div class="timeline-item {% if estado_actual == 'Recibido' %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual == 'recibido' %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>Recibido</span>
                 </div>
-                <div class="timeline-item {% if estado_actual == 'En revision' %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual == 'en_revision' %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>En revisión</span>
                 </div>
-                <div class="timeline-item {% if estado_actual == 'Entrevista tecnica' %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual == 'entrevista_tecnica' %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>Entrevista técnica</span>
                 </div>
-                <div class="timeline-item {% if estado_actual == 'Entrevista RRHH' %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual == 'entrevista_rrhh' %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>Entrevista RRHH</span>
                 </div>
-                <div class="timeline-item {% if estado_actual == 'Oferta' %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual == 'oferta' %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>Oferta</span>
                 </div>
-                <div class="timeline-item {% if estado_actual == 'Contratado' %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual == 'contratado' %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>Contratado</span>
                 </div>
-                <div class="timeline-item {% if estado_actual in ['Rechazado', 'Descartado'] %}active{% endif %}">
+                <div class="timeline-item {% if estado_actual in ['rechazado', 'descartado'] %}active{% endif %}">
                     <div class="timeline-marker"></div>
                     <span>{{ 'Rechazado' if estado_actual == 'Rechazado' else 'Descartado' }}</span>
                 </div>

@@ -1,0 +1,51 @@
+# ============================================================
+# Contexto de build — imagen de producción
+# ============================================================
+
+# --- Entornos virtuales -------------------------------------
+venv/
+.venv/
+
+# --- Bytecode / cachés Python -------------------------------
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# --- Control de versiones -----------------------------------
+.git/
+.gitignore
+.gitattributes
+
+# --- Secretos y configuración local -------------------------
+.env
+.env.*
+!.env.example
+
+# --- Datos y artefactos de runtime --------------------------
+uploads/
+instance/
+*.db
+*.sqlite*
+*.sqlite3
+dump-*.sql
+
+# --- Documentación ------------------------------------------
+*.md
+!README.md
+
+# --- Editores / IDE -----------------------------------------
+.windsurf/
+.vscode/
+.idea/
+.DS_Store
+
+# --- Despliegue (no se necesitan dentro de la imagen) -------
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# NOTA: migrations/ SÍ se incluye a propósito (no excluir).
+# El administrador del VPS puede necesitar ejecutar las migraciones
+# desde el contenedor (docker exec ... psql) y su tamaño es despreciable.
+# No añadir "migrations/" aquí como "optimización".

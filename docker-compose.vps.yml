@@ -1,0 +1,50 @@
+# ============================================================
+# Despliegue en VPS — Sistema de Reclutamiento GF
+# Uso: docker compose -f docker-compose.vps.yml up -d --build
+# ============================================================
+services:
+  reclutamiento:
+    container_name: guarandaf_reclutamiento
+    build: .
+    restart: unless-stopped
+    # .env (no versionado) aporta SECRET_KEY y DATABASE_URL.
+    # Formato esperado de DATABASE_URL:
+    #   postgresql://usuario:password@guarandaf_postgres:5432/reclutamiento
+    # SECRET_KEY: generar con
+    #   python3 -c "import secrets; print(secrets.token_hex(32))"
+    env_file: .env
+    environment:
+      # Activa el fail-fast de SECRET_KEY en config.py
+      FLASK_ENV: production
+      # Debe coincidir con el volumen nombrado de abajo
+      UPLOAD_FOLDER: /var/lib/reclutamiento/uploads
+      # Cookies solo por HTTPS. OJO: config.py pone True por defecto cuando
+      # FLASK_ENV=production, así que sin SSL el login por HTTP NO funciona.
+      # Descomentar como "False" mientras no haya subdominio/SSL.
+      # SESSION_COOKIE_SECURE: "False"
+    volumes:
+      # Volumen nombrado (no bind mount): sobrevive a rebuilds y es portable
+      - reclutamiento_uploads:/var/lib/reclutamiento/uploads
+    ports:
+      # Temporal para pruebas locales. En el VPS con reverse proxy
+      # (nginx/traefik) comentar este mapeo y exponer solo por red interna.
+      - "8000:8000"
+    # Red externa compartida con guarandaf_postgres: DESCOMENTAR solo si el
+    # administrador del VPS confirma que existe y su nombre real.
+    # "guarandaf_net" es un PLACEHOLDER, no un nombre confirmado.
+    # networks:
+    #   - guarandaf_net
+    # Complementa el HEALTHCHECK del Dockerfile (mismo check, stdlib)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+# networks:
+#   guarandaf_net:
+#     external: true
+
+volumes:
+  reclutamiento_uploads:
