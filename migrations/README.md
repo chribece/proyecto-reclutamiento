@@ -7,8 +7,11 @@ Los scripts son **idempotentes**: se pueden reaplicar sin duplicar datos ni fall
 |---|---|---|
 | `001_schema_postgres.sql` | DDL de las 17 tablas, FKs e índices | `CREATE TABLE/INDEX IF NOT EXISTS` |
 | `002_seed_postgres.sql` | Datos maestros (roles, sucursales, catálogos) | `ON CONFLICT ... DO NOTHING` |
+| `003_banco_talento.sql` | Banco de Talento: `postulaciones.tipo_postulacion`, `id_cargo` nullable e índices únicos parciales | `ADD COLUMN IF NOT EXISTS`, `DROP ... IF EXISTS`, `DO $$ ... $$` |
 
-Ambos están envueltos en `BEGIN; ... COMMIT;`: si un statement falla, la
+`003` **no crea tablas**: el esquema sigue teniendo 17 tablas.
+
+Los tres están envueltos en `BEGIN; ... COMMIT;`: si un statement falla, la
 transacción se revierte completa.
 
 ---
@@ -29,9 +32,10 @@ createdb reclutamiento
 ## 2. Orden de ejecución
 
 El orden **no es opcional**: `002` inserta datos que dependen de las tablas de
-`001` y `001` crea las tablas respetando las dependencias de FKs
+`001`, `001` crea las tablas respetando las dependencias de FKs
 (`roles → usuarios`, `sucursales → cargos`, `cat_estado_* → postulaciones`,
-`postulaciones → documentos/historial`).
+`postulaciones → documentos/historial`) y `003` altera `postulaciones`, que debe
+existir ya.
 
 ```bash
 # 1) Esquema
@@ -39,6 +43,9 @@ psql -d reclutamiento -v ON_ERROR_STOP=1 -f migrations/001_schema_postgres.sql
 
 # 2) Datos maestros
 psql -d reclutamiento -v ON_ERROR_STOP=1 -f migrations/002_seed_postgres.sql
+
+# 3) Banco de Talento / postulación espontánea
+psql -d reclutamiento -v ON_ERROR_STOP=1 -f migrations/003_banco_talento.sql
 ```
 
 `ON_ERROR_STOP=1` es obligatorio: sin él, `psql` continúa tras un error y deja
@@ -49,6 +56,7 @@ la base en un estado parcial.
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_schema_postgres.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_seed_postgres.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/003_banco_talento.sql
 ```
 
 ---
@@ -132,6 +140,48 @@ idénticos. `001` también puede reaplicarse sin efecto (no crea nada nuevo).
 > huecos en los IDs autoincrementales, lo cual es inofensivo. La secuencia de
 > `roles` se resincroniza con `setval` al final del seed.
 
+### 3.4 Banco de Talento (`003`)
+
+```sql
+-- id_cargo debe quedar NULLABLE y tipo_postulacion debe existir
+SELECT column_name, is_nullable, column_default
+  FROM information_schema.columns
+ WHERE table_name = 'postulaciones'
+   AND column_name IN ('id_cargo', 'tipo_postulacion');
+
+-- CHECK tipo <-> id_cargo
+SELECT conname, pg_get_constraintdef(oid) AS definicion
+  FROM pg_constraint
+ WHERE conrelid = 'postulaciones'::regclass
+   AND conname = 'ck_postulaciones_tipo_cargo';
+
+-- Índices únicos parciales
+SELECT indexname, indexdef
+  FROM pg_indexes
+ WHERE tablename = 'postulaciones'
+   AND indexname IN ('uq_postulaciones_cedula_cargo', 'uq_postulaciones_espontanea');
+
+-- Todas las filas existentes deben haber quedado como 'vacante'
+SELECT tipo_postulacion, count(*) FROM postulaciones GROUP BY 1;
+```
+
+Resultado esperado:
+
+| Comprobación | Esperado |
+|---|---|
+| `id_cargo` | `is_nullable = YES` |
+| `tipo_postulacion` | `is_nullable = NO`, default `'vacante'` |
+| `ck_postulaciones_tipo_cargo` | existe y exige `id_cargo NOT NULL` solo para `'vacante'` |
+| `uq_postulaciones_cedula_cargo` | índice único **parcial** con `WHERE id_cargo IS NOT NULL` |
+| `uq_postulaciones_espontanea` | índice único parcial con `WHERE tipo_postulacion = 'espontanea'` |
+| `GROUP BY tipo_postulacion` | solo `vacante` (salvo espontáneas ya insertadas) |
+
+> ⚠️ `003` cambia el **esquema**, no el **código**. Mientras `models.py` y
+> `app.py` no envíen `tipo_postulacion` y no usen `LEFT JOIN cargos`, las
+> postulaciones espontáneas no se podrán insertar desde la aplicación ni
+> aparecerán en listados y reportes. Ver la cabecera de
+> `003_banco_talento.sql` y la sección 7.
+
 ---
 
 ## 4. Crear el primer administrador (sin contraseñas en el repo)
@@ -206,8 +256,13 @@ un `UPDATE` en lugar del `INSERT` (nunca reutilizar la contraseña inicial).
 
 ## 6. Rollback / reinicio (solo desarrollo)
 
-Los scripts **no contienen `DROP`**. Para reiniciar una base de desarrollo desde
-cero, la operación es manual y **destructiva**:
+Los scripts **no borran datos** (no hay `DROP TABLE` ni `DELETE`). `003` sí usa
+`DROP CONSTRAINT IF EXISTS` / `DROP INDEX IF EXISTS`, porque sustituye el
+`UNIQUE (cedula, id_cargo)` por índices únicos parciales; su rollback completo
+está comentado al final de `003_banco_talento.sql`.
+
+Para reiniciar una base de desarrollo desde cero, la operación es manual y
+**destructiva**:
 
 ```bash
 # ¡Borra TODOS los datos del esquema public! Solo en desarrollo.
@@ -228,3 +283,8 @@ el bloque anterior.
   proyecto arranca con base limpia (ver `DECISIONS.md`, D-007).
 - No crean triggers ni funciones.
 - No configuran roles/permisos de PostgreSQL ni `pg_hba.conf`.
+- `003` **no toca el código**: `models.py`/`app.py` deben enviar
+  `tipo_postulacion` y cambiar los `JOIN cargos` por `LEFT JOIN` antes de usar
+  el Banco de Talento desde la aplicación.
+- `003` no crea una tabla catálogo para el tipo de postulación (sería la 18ª
+  tabla): el dominio `{'vacante', 'espontanea'}` se controla con un `CHECK`.

@@ -8,7 +8,7 @@ from database import db
 from report_generator import report_generator, create_pdf_response
 from models import (Cargo, Candidato, Postulacion, EstadisticasRRHH, Usuario,
                     Referencia, Experiencia, EstadoPipeline)
-from forms import CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm, BusquedaCandidatoForm, LoginForm, RegisterForm, ReferenciaForm, ExperienciaForm
+from forms import CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm, BusquedaCandidatoForm, LoginForm, RegisterForm, AdminUserForm, ReferenciaForm, ExperienciaForm
 from utils import formatear_fecha, calcular_match
 from datetime import datetime
 from urllib.parse import urlparse
@@ -179,12 +179,7 @@ def registro():
         return redirect(url_for('index'))
     
     form = RegisterForm()
-    
-    # Inicializar opciones del campo rol para evitar TypeError
-    # En registro público solo permitimos rol Candidato (id=4)
-    form.rol.choices = [(4, 'Candidato')]
-    form.rol.data = 4  # Forzar el valor por defecto
-    
+
     if form.validate_on_submit():
         # Validación adicional: verificar que las contraseñas coincidan
         if form.password.data != form.password_confirm.data:
@@ -192,18 +187,11 @@ def registro():
             return render_template('registro.html', form=form)
         
         try:
-            # 🔒 SEGURIDAD: Forzar siempre rol=Candidato (id=4) en registro público
-            # Ignorar cualquier valor manipulado del formulario
+            # 🔒 SEGURIDAD: el registro público crea SIEMPRE Candidatos (rol 4).
+            # RegisterForm ya no tiene campo "rol", así que cualquier valor
+            # enviado por POST se descarta antes de llegar aquí.
             rol_id_forzado = 4  # 4 = Candidato
-            
-            # Validación adicional de seguridad
-            if hasattr(form, 'rol') and form.rol.data != 4:
-                # Log del intento de manipulación (en producción usar logger)
-                import logging
-                logging.warning(f"Intento de manipulación de rol detectado: {form.rol.data}")
-                flash('Error en el registro. Por favor intenta nuevamente.', 'error')
-                return redirect(url_for('registro'))
-            
+
             # Generar nombre_usuario automáticamente desde el email
             nombre_usuario = form.email.data.split('@')[0]
             
@@ -1361,18 +1349,8 @@ def lista_usuarios():
 @require_role(['admin'])
 def crear_usuario_admin():
     """Crear un nuevo usuario con cualquier rol (solo administradores)"""
-    from forms import RegisterForm
-    
-    form = RegisterForm()
-    
-    # Para administración, mostrar todos los roles disponibles
-    form.rol.choices = [
-        (1, 'Administrador'),
-        (2, 'Reclutador'),
-        (3, 'Gerente RRHH'),
-        (4, 'Candidato')
-    ]
-    
+    form = AdminUserForm()
+
     if form.validate_on_submit():
         # Validación adicional: verificar que las contraseñas coincidan
         if form.password.data != form.password_confirm.data:

@@ -52,9 +52,23 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="alert alert-info">
-        <i class="fas fa-info-circle"></i>
-        <p>No hay cargos disponibles en este momento. Intenta más tarde.</p>
+    <div class="empty-state">
+        <div class="empty-icon">
+            <i class="fas fa-user-plus"></i>
+        </div>
+        <h2>Por el momento no tenemos vacantes abiertas</h2>
+        <p>
+            Pero siempre buscamos talento para nuestras agencias. Registra tu hoja de vida
+            y te contactaremos cuando se abra una oportunidad acorde a tu perfil.
+        </p>
+        <div class="empty-actions">
+            <a href="{{ url_for('actualizar_perfil_candidato') }}" class="btn btn-primary">
+                <i class="fas fa-paper-plane"></i> Enviar mi hoja de vida
+            </a>
+            <a href="https://guarandafigueroarepuestos.com" class="empty-link" target="_blank" rel="noopener noreferrer">
+                <i class="fas fa-arrow-left"></i> Volver a Guaranda Figueroa Repuestos
+            </a>
+        </div>
     </div>
     {% endif %}
 
@@ -234,6 +248,61 @@
 .quick-link:hover {
     background: var(--color-primary);
     color: white;
+}
+
+.empty-state {
+    background: white;
+    border-radius: 12px;
+    padding: 3rem 2rem;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    margin: 2rem 0;
+}
+
+.empty-icon {
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(242, 165, 23, 0.12);
+    color: var(--color-primary);
+    font-size: 2.25rem;
+}
+
+.empty-state h2 {
+    margin: 0 0 0.75rem 0;
+    color: var(--color-dark);
+    font-size: 1.5rem;
+}
+
+.empty-state p {
+    margin: 0 auto 2rem auto;
+    max-width: 560px;
+    color: #555;
+    line-height: 1.7;
+}
+
+.empty-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+}
+
+.empty-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--color-primary);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.empty-link:hover {
+    text-decoration: underline;
 }
 
 @media (max-width: 768px) {

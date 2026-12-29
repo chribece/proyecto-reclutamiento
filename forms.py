@@ -35,14 +35,25 @@ class RegisterForm(FlaskForm):
         DataRequired(message='Debe confirmar la contraseña'),
         EqualTo('password', message='Las contraseñas no coinciden')
     ])
-    rol = SelectField('Rol', coerce=int, choices=[
-        (4, 'Candidato')  # Solo Candidato disponible para registro público
-    ], default=4, validators=[DataRequired()])
 
     def validate_email(self, field):
         from models import Usuario
         if Usuario.get_by_email(field.data):
             raise ValidationError('El email ya está registrado')
+
+
+class AdminUserForm(RegisterForm):
+    """Alta de usuarios desde el panel de administración: permite elegir rol.
+
+    El registro público (RegisterForm) NO expone el rol: la ruta /registro
+    fuerza siempre Candidato en el backend.
+    """
+    rol = SelectField('Rol', coerce=int, choices=[
+        (1, 'Administrador'),
+        (2, 'Reclutador'),
+        (3, 'Gerente RRHH'),
+        (4, 'Candidato')
+    ], default=4, validators=[DataRequired()])
 
 
 class CargoForm(FlaskForm):
