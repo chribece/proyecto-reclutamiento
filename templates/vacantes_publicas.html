@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vacantes disponibles | Sistema de Reclutamiento GF</title>
+    <meta name="description" content="Consulta las vacantes abiertas en Guaranda Figueroa Repuestos Automotrices y postúlate en línea.">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='Img/logo-GF.ico') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='Img/logo-GF.png') }}">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+
+        html, body { margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+            color: #161930;
+            background: #f8fafc;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        a:focus-visible,
+        button:focus-visible {
+            outline: 3px solid #161930;
+            outline-offset: 2px;
+        }
+
+        /* ---------- Barra superior ---------- */
+        .topbar {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            flex-wrap: wrap;
+            padding: 1rem clamp(1.25rem, 4vw, 3rem);
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .topbar-logo {
+            display: block;
+            height: 34px;
+            width: auto;
+            flex: 0 0 auto;
+        }
+
+        .topbar-brand {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
+        .topbar-name {
+            font-size: 0.875rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+        }
+
+        .topbar-sub {
+            font-size: 0.875rem;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            color: #475569;
+        }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            margin-left: auto;
+        }
+
+        .link-plain {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.45rem 0.7rem;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #161930;
+            text-decoration: none;
+        }
+
+        .link-plain:hover {
+            background: #f1f5f9;
+            border-color: #e2e8f0;
+        }
+
+        .link-plain i { color: #B45309; }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            padding: 0.7rem 1.15rem;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-primary {
+            background: #f2a517;
+            color: #161930;
+            border: 2px solid #f2a517;
+        }
+
+        .btn-primary:hover {
+            background: #ef9120;
+            border-color: #ef9120;
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(239, 145, 32, 0.3);
+        }
+
+        .btn-secondary {
+            background: #ffffff;
+            color: #161930;
+            border: 2px solid #161930;
+        }
+
+        .btn-secondary:hover {
+            background: #161930;
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        /* ---------- Contenido ---------- */
+        .wrap {
+            width: 100%;
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: clamp(1.75rem, 4vw, 3rem) clamp(1.25rem, 4vw, 2rem) 3rem;
+        }
+
+        .page-head {
+            margin-bottom: clamp(1.5rem, 3vw, 2.25rem);
+        }
+
+        .page-title {
+            margin: 0 0 0.5rem;
+            font-size: clamp(1.75rem, 3.4vw, 2.4rem);
+            font-weight: 800;
+            letter-spacing: -0.01em;
+        }
+
+        .page-sub {
+            margin: 0;
+            font-size: 1rem;
+            line-height: 1.6;
+            color: #475569;
+            max-width: 62ch;
+        }
+
+        .counter {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            margin-top: 1rem;
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            font-size: 0.875rem;
+            font-weight: 700;
+        }
+
+        /* ---------- Tarjetas de vacantes ---------- */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1.25rem;
+        }
+
+        .card {
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 1.4rem;
+            box-shadow: 0 6px 18px rgba(22, 25, 48, 0.05);
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
+        }
+
+        .card:hover {
+            box-shadow: 0 12px 26px rgba(22, 25, 48, 0.10);
+            transform: translateY(-2px);
+        }
+
+        .card-title {
+            margin: 0 0 0.6rem;
+            font-size: 1.15rem;
+            font-weight: 800;
+            line-height: 1.3;
+        }
+
+        .meta {
+            list-style: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem 1rem;
+            margin: 0 0 0.9rem;
+            padding: 0;
+            font-size: 0.875rem;
+            color: #475569;
+        }
+
+        .meta li {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .meta i {
+            color: #B45309;
+            font-size: 0.85rem;
+        }
+
+        .card-desc {
+            margin: 0 0 1rem;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: #475569;
+        }
+
+        .salary {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin-bottom: 1rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 8px;
+            background: #fffbeb;
+            color: #92400e;
+            font-size: 0.875rem;
+            font-weight: 700;
+            align-self: flex-start;
+        }
+
+        .card-actions {
+            margin-top: auto;
+        }
+
+        .card-actions .btn {
+            width: 100%;
+        }
+
+        /* ---------- Empty state (Banco de Talento) ---------- */
+        .empty {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: clamp(2rem, 5vw, 3rem);
+            text-align: center;
+            box-shadow: 0 6px 18px rgba(22, 25, 48, 0.05);
+        }
+
+        .empty-icon {
+            width: 76px;
+            height: 76px;
+            margin: 0 auto 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: #fffbeb;
+            color: #B45309;
+            font-size: 1.9rem;
+        }
+
+        .empty-title {
+            margin: 0 0 0.75rem;
+            font-size: clamp(1.3rem, 2.6vw, 1.6rem);
+            font-weight: 800;
+        }
+
+        .empty-text {
+            margin: 0 auto 1.75rem;
+            max-width: 56ch;
+            font-size: 1rem;
+            line-height: 1.65;
+            color: #475569;
+        }
+
+        .empty-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.85rem;
+        }
+
+        .empty-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #B45309;
+            text-decoration: none;
+        }
+
+        .empty-link:hover { text-decoration: underline; }
+
+        /* ---------- Pie ---------- */
+        .page-footer {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            margin-top: clamp(2rem, 4vw, 3rem);
+            padding-top: 1.25rem;
+            border-top: 1px solid #e2e8f0;
+            font-size: 0.875rem;
+            color: #475569;
+        }
+
+        .page-footer a {
+            color: #475569;
+            text-decoration: none;
+        }
+
+        .page-footer a:hover {
+            color: #161930;
+            text-decoration: underline;
+        }
+
+        .page-footer .footer-link {
+            color: #B45309;
+            font-weight: 600;
+        }
+
+        @media (max-width: 640px) {
+            .topbar-actions {
+                width: 100%;
+                margin-left: 0;
+            }
+
+            .topbar-actions .btn {
+                flex: 1;
+            }
+
+            .grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .card,
+            .btn {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <img class="topbar-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}" alt="" width="43" height="34">
+    <div class="topbar-brand">
+        <span class="topbar-name">GUARANDA FIGUEROA</span>
+        <span class="topbar-sub">REPUESTOS AUTOMOTRICES</span>
+    </div>
+    <div class="topbar-actions">
+        <a class="link-plain" href="{{ url_for('login') }}">
+            <i class="fas fa-sign-in-alt" aria-hidden="true"></i> Ingresar
+        </a>
+        <a class="btn btn-primary" href="{{ url_for('registro') }}">Crear cuenta</a>
+    </div>
+</header>
+
+<main class="wrap">
+    <div class="page-head">
+        <h1 class="page-title">Vacantes disponibles</h1>
+        <p class="page-sub">
+            Estas son las posiciones abiertas en nuestras 12 agencias. Para postularte necesitas
+            una cuenta: si aún no tienes, créala en menos de un minuto.
+        </p>
+        {% if cargos %}
+        <span class="counter">
+            <i class="fas fa-briefcase" aria-hidden="true"></i>
+            {{ cargos|length }} vacante{% if cargos|length != 1 %}s{% endif %} activa{% if cargos|length != 1 %}s{% endif %}
+        </span>
+        {% endif %}
+    </div>
+
+    {% if cargos %}
+    <div class="grid">
+        {% for cargo in cargos %}
+        <article class="card">
+            <h2 class="card-title">{{ cargo.nombre }}</h2>
+            <ul class="meta">
+                {% if cargo.departamento %}
+                <li><i class="fas fa-layer-group" aria-hidden="true"></i> {{ cargo.departamento }}</li>
+                {% endif %}
+                <li><i class="fas fa-map-marker-alt" aria-hidden="true"></i> {{ cargo.nombre_sucursal or 'Por confirmar' }}</li>
+                {% if cargo.tipo_contrato %}
+                <li><i class="fas fa-clock" aria-hidden="true"></i> {{ cargo.tipo_contrato }}</li>
+                {% endif %}
+            </ul>
+            {% if cargo.descripcion %}
+            <p class="card-desc">{{ cargo.descripcion|truncate(150, True, '…') }}</p>
+            {% endif %}
+            {% if cargo.salario_minimo %}
+            <span class="salary">
+                <i class="fas fa-dollar-sign" aria-hidden="true"></i>
+                {{ "%.2f"|format(cargo.salario_minimo) }} - {{ "%.2f"|format(cargo.salario_maximo or cargo.salario_minimo) }}
+            </span>
+            {% endif %}
+            <div class="card-actions">
+                {% if current_user.is_authenticated %}
+                <a class="btn btn-primary" href="{{ url_for('postular_a_cargo', id_cargo=cargo.id_cargo) }}">
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Postularme
+                </a>
+                {% else %}
+                <a class="btn btn-primary" href="{{ url_for('login') }}">
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Postularme
+                </a>
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+        <div class="empty-icon">
+            <i class="fas fa-user-plus" aria-hidden="true"></i>
+        </div>
+        <h2 class="empty-title">Por el momento no tenemos vacantes abiertas</h2>
+        <p class="empty-text">
+            Pero siempre buscamos talento para nuestras 12 agencias. Registra tu hoja de vida y
+            te contactaremos cuando se abra una oportunidad acorde a tu perfil.
+        </p>
+        <div class="empty-actions">
+            <a class="btn btn-primary" href="{{ url_for('registro') }}">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar mi hoja de vida
+            </a>
+            <a class="empty-link" href="https://guarandafigueroarepuestos.com" target="_blank" rel="noopener noreferrer">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Ir a guarandafigueroarepuestos.com
+            </a>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="page-footer">
+        <a class="footer-link" href="{{ url_for('privacidad') }}">Política de tratamiento de datos personales</a>
+        <p style="margin: 0;">
+            Contacto:
+            <a href="mailto:servicioalcliente@repuestosguarandafigueroa.com">servicioalcliente@repuestosguarandafigueroa.com</a>
+        </p>
+        <a href="{{ url_for('index') }}">
+            <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio
+        </a>
+    </div>
+</main>
+</body>
+</html>

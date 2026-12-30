@@ -291,6 +291,21 @@ def index():
 def about():
     return render_template('about.html')
 
+@app.route('/vacantes')
+def vacantes_publicas():
+    """Listado público de vacantes activas (solo lectura, sin login).
+
+    Permite al visitante ver si hay puestos abiertos antes de registrarse.
+    El botón "Postularme" de cada tarjeta envía al login si no hay sesión.
+    """
+    cargos = Cargo.get_all(estado='Activo')
+    return render_template('vacantes_publicas.html', cargos=cargos)
+
+@app.route('/privacidad')
+def privacidad():
+    """Política de tratamiento de datos personales (LOPDP, Ecuador)."""
+    return render_template('privacidad.html')
+
 @app.route('/completar-perfil', methods=['GET', 'POST'])
 @login_required
 @require_role(['candidato'])
