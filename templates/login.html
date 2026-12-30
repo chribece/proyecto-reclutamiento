@@ -1,233 +1,691 @@
-{% extends 'base.html' %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión | Sistema de Reclutamiento GF</title>
+    <meta name="description" content="Accede al Sistema de Reclutamiento de Guaranda Figueroa Repuestos Automotrices.">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='Img/logo-GF.ico') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='Img/logo-GF.png') }}">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
 
-{% block title %}Login - Sistema de Reclutamiento{% endblock %}
+        html, body {
+            margin: 0;
+            padding: 0;
+        }
 
-{% block content %}
-<div class="auth-container">
-    <div class="auth-card">
-        <div class="auth-header">
-            <i class="fas fa-sign-in-alt"></i>
-            <h1>Iniciar Sesión</h1>
-            <p>Accede a tu cuenta</p>
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+            color: #161930;
+            background: #f8fafc;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        a:focus-visible,
+        button:focus-visible {
+            outline: 3px solid #161930;
+            outline-offset: 2px;
+        }
+
+        /* ---------- Layout split-screen 50/50 ---------- */
+        .auth {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            min-height: 100vh;
+        }
+
+        /* ---------- Panel visual (izquierda) ---------- */
+        .auth-visual {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 2rem;
+            padding: clamp(1.75rem, 3vw, 2.75rem);
+            color: #ffffff;
+            background-color: #161930;
+            background-image:
+                linear-gradient(to top, rgba(22, 25, 48, 0.96) 0%, rgba(22, 25, 48, 0.72) 55%, rgba(22, 25, 48, 0.55) 100%),
+                linear-gradient(to right, rgba(22, 25, 48, 0.55) 0%, rgba(22, 25, 48, 0) 55%),
+                url("{{ url_for('static', filename='Img/login-bg.jpeg') }}");
+            background-size: cover, cover, cover;
+            background-position: center center, center center, center 30%;
+            background-repeat: no-repeat, no-repeat, no-repeat;
+        }
+
+        .visual-top {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .visual-logo {
+            display: block;
+            height: 38px;
+            width: auto;
+            flex: 0 0 auto;
+        }
+
+        .visual-brand {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
+        .vb-name {
+            font-size: 0.86rem;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            color: #ffffff;
+        }
+
+        .vb-name-alt {
+            color: #f2a517;
+        }
+
+        .vb-sub {
+            margin-top: 0.15rem;
+            font-size: 0.58rem;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .visual-bottom {
+            max-width: 34rem;
+        }
+
+        .visual-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.4rem 0.85rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #ffffff;
+        }
+
+        .visual-pill i {
+            color: #f2a517;
+            font-size: 0.7rem;
+        }
+
+        .visual-title {
+            margin: 1.1rem 0 0.85rem;
+            font-size: clamp(1.85rem, 2.9vw, 2.75rem);
+            font-weight: 800;
+            line-height: 1.12;
+            letter-spacing: -0.01em;
+        }
+
+        .visual-title span {
+            color: #f2a517;
+        }
+
+        .visual-sub {
+            margin: 0 0 1.6rem;
+            font-size: clamp(0.85rem, 1vw, 0.95rem);
+            line-height: 1.62;
+            color: rgba(255, 255, 255, 0.82);
+        }
+
+        .visual-cards {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .vcard {
+            flex: 1 1 0;
+            min-width: 122px;
+            display: grid;
+            grid-template-columns: auto 1fr;
+            column-gap: 0.6rem;
+            align-items: center;
+            padding: 0.8rem 0.9rem;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .vcard i {
+            grid-row: span 2;
+            color: #f2a517;
+            font-size: 1.1rem;
+        }
+
+        .vcard-k {
+            font-size: 0.68rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.75);
+        }
+
+        .vcard-v {
+            font-size: 0.92rem;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .vcard-v--num {
+            font-size: 1.15rem;
+            line-height: 1.1;
+        }
+
+        /* ---------- Panel del formulario (derecha) ---------- */
+        .auth-panel {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8fafc;
+            min-width: 0;
+            padding: clamp(1.5rem, 4vw, 3rem);
+        }
+
+        .auth-box {
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .auth-card {
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 18px 45px rgba(22, 25, 48, 0.10);
+            padding: 2.5rem;
+        }
+
+        .card-logo {
+            display: block;
+            height: 34px;
+            width: auto;
+            margin: 0 auto 1rem;
+        }
+
+        .card-title {
+            margin: 0 0 0.35rem;
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #161930;
+            text-align: center;
+        }
+
+        .card-sub {
+            margin: 0 0 1.6rem;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: #64748b;
+            text-align: center;
+        }
+
+        /* ---------- Mensajes flash ---------- */
+        .flashes {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            margin-bottom: 1.1rem;
+        }
+
+        .flash {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+            padding: 0.65rem 0.8rem;
+            border-radius: 10px;
+            border: 1px solid;
+            font-size: 0.8rem;
+            line-height: 1.45;
+        }
+
+        .flash i {
+            margin-top: 0.15rem;
+            flex: 0 0 auto;
+        }
+
+        .flash-error {
+            background: #fef2f2;
+            border-color: #fecaca;
+            color: #991b1b;
+        }
+
+        .flash-success {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #166534;
+        }
+
+        .flash-warning {
+            background: #fffbeb;
+            border-color: #fde68a;
+            color: #92400e;
+        }
+
+        .flash-info,
+        .flash-message {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+            color: #1e40af;
+        }
+
+        /* ---------- Campos ---------- */
+        .field {
+            margin-bottom: 1.1rem;
+        }
+
+        .field-label {
+            display: block;
+            margin-bottom: 0.4rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #161930;
+        }
+
+        .field-control {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .field-icon {
+            position: absolute;
+            left: 0.95rem;
+            color: #94a3b8;
+            font-size: 0.88rem;
+            pointer-events: none;
+        }
+
+        .field-input {
+            width: 100%;
+            padding: 0.8rem 0.95rem 0.8rem 2.6rem;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #ffffff;
+            color: #161930;
+            font-size: 0.9rem;
+            font-family: inherit;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .field-input::placeholder {
+            color: #94a3b8;
+        }
+
+        .field-input:focus {
+            outline: none;
+            border-color: #f2a517;
+            box-shadow: 0 0 0 3px rgba(242, 165, 23, 0.18);
+        }
+
+        .field-input--action {
+            padding-right: 2.9rem;
+        }
+
+        .field-action {
+            position: absolute;
+            right: 0.4rem;
+            top: 50%;
+            transform: translateY(-50%);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.1rem;
+            height: 2.1rem;
+            padding: 0;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: #64748b;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+
+        .field-action:hover {
+            background: #f1f5f9;
+            color: #161930;
+        }
+
+        .field-control.is-invalid .field-input {
+            border-color: #dc2626;
+        }
+
+        .field-error {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            margin: 0.4rem 0 0;
+            font-size: 0.76rem;
+            color: #dc2626;
+        }
+
+        /* ---------- Botón ---------- */
+        .btn-submit {
+            width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            margin-top: 0.4rem;
+            padding: 0.9rem 1.25rem;
+            border: 0;
+            border-radius: 10px;
+            background: #f2a517;
+            color: #161930;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-submit:hover:not(:disabled) {
+            background: #ef9120;
+            transform: translateY(-1px);
+            box-shadow: 0 10px 22px rgba(239, 145, 32, 0.32);
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.8;
+            cursor: progress;
+        }
+
+        /* ---------- Divisor y pie ---------- */
+        .divider {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin: 1.5rem 0 1.1rem;
+            font-size: 0.74rem;
+            color: #94a3b8;
+        }
+
+        .divider::before,
+        .divider::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: #e2e8f0;
+        }
+
+        .card-footer {
+            margin: 0;
+            text-align: center;
+            font-size: 0.85rem;
+            color: #64748b;
+        }
+
+        .card-footer a {
+            color: #b4690e;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .card-footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* ---------- Enlaces bajo la tarjeta ---------- */
+        .auth-links {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.55rem;
+            margin-top: 1.35rem;
+            text-align: center;
+            font-size: 0.8rem;
+        }
+
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: #161930;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .back-link:hover {
+            color: #b4690e;
+        }
+
+        .ext-link {
+            color: #64748b;
+            text-decoration: none;
+        }
+
+        .ext-link:hover {
+            color: #161930;
+            text-decoration: underline;
+        }
+
+        .support {
+            margin: 0;
+            color: #64748b;
+            overflow-wrap: anywhere;
+        }
+
+        .support a {
+            color: #64748b;
+        }
+
+        /* ---------- Móvil / tablet ---------- */
+        @media (max-width: 900px) {
+            .auth {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .auth-visual {
+                min-height: 180px;
+                justify-content: flex-start;
+                gap: 0.9rem;
+                padding: 1.25rem;
+                background-image:
+                    linear-gradient(to top, rgba(22, 25, 48, 0.92) 0%, rgba(22, 25, 48, 0.66) 60%, rgba(22, 25, 48, 0.5) 100%),
+                    url("{{ url_for('static', filename='Img/login-bg.jpeg') }}");
+                background-size: cover, cover;
+                background-position: center center, center 30%;
+            }
+
+            .visual-title,
+            .visual-sub,
+            .visual-cards {
+                display: none;
+            }
+
+            .visual-logo {
+                height: 32px;
+            }
+
+            .auth-panel {
+                align-items: flex-start;
+                padding: 1.75rem 1.1rem 2.5rem;
+            }
+
+            .auth-card {
+                padding: 1.75rem 1.25rem;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-submit,
+            .field-action,
+            .field-input {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body>
+<main class="auth">
+    <section class="auth-visual" aria-label="Guaranda Figueroa Repuestos Automotrices">
+        <div class="visual-top">
+            <img class="visual-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}" alt="" width="48" height="38">
+            <div class="visual-brand">
+                <span class="vb-name">GUARANDA</span>
+                <span class="vb-name vb-name-alt">FIGUEROA</span>
+                <span class="vb-sub">REPUESTOS AUTOMOTRICES</span>
+            </div>
         </div>
 
-        <form method="POST" class="auth-form" novalidate>
-            {{ form.hidden_tag() }}
-
-            <div class="form-group">
-                {{ form.email.label(class="form-label") }}
-                {% if form.email.errors %}
-                    {{ form.email(class="form-control is-invalid", type="text") }}
-                    <div class="invalid-feedback">
-                        {% for error in form.email.errors %}
-                            <i class="fas fa-times-circle"></i> {{ error }}
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    {{ form.email(class="form-control", placeholder="Tu correo o nombre de usuario", type="text") }}
-                {% endif %}
+        <div class="visual-bottom">
+            <span class="visual-pill">
+                <i class="fas fa-star" aria-hidden="true"></i> Trabaja con nosotros
+            </span>
+            <h1 class="visual-title">
+                Construye tu futuro con el <span>líder automotor.</span>
+            </h1>
+            <p class="visual-sub">
+                Accede al Sistema de Reclutamiento GF para postularte a vacantes, actualizar tu
+                perfil de candidato y dar seguimiento a tu proceso de selección en nuestras
+                12 agencias.
+            </p>
+            <div class="visual-cards">
+                <div class="vcard">
+                    <i class="fas fa-store" aria-hidden="true"></i>
+                    <span class="vcard-v vcard-v--num">12</span>
+                    <span class="vcard-k">Agencias GF</span>
+                </div>
+                <div class="vcard">
+                    <i class="fas fa-clock" aria-hidden="true"></i>
+                    <span class="vcard-k">Seguimiento</span>
+                    <span class="vcard-v">Ágil</span>
+                </div>
+                <div class="vcard">
+                    <i class="fas fa-users" aria-hidden="true"></i>
+                    <span class="vcard-k">Banco de Talento</span>
+                    <span class="vcard-v">Abierto</span>
+                </div>
             </div>
-
-            <div class="form-group">
-                {{ form.password.label(class="form-label") }}
-                {% if form.password.errors %}
-                    {{ form.password(class="form-control is-invalid", type="password") }}
-                    <div class="invalid-feedback">
-                        {% for error in form.password.errors %}
-                            <i class="fas fa-times-circle"></i> {{ error }}
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    {{ form.password(class="form-control", placeholder="Tu contraseña", type="password") }}
-                {% endif %}
-            </div>
-
-            <button type="submit" class="btn-primary btn-block">
-                <i class="fas fa-sign-in-alt"></i> Ingresar
-            </button>
-        </form>
-
-        <div class="auth-divider">o</div>
-
-        <div class="auth-footer">
-            <p>¿No tienes cuenta? <a href="{{ url_for('registro') }}">Regístrate aquí</a></p>
         </div>
-    </div>
-</div>
+    </section>
 
-<style>
-.auth-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: calc(100vh - 200px);
-    padding: 2rem 1rem;
-    background: linear-gradient(135deg, #f2a517 0%, #ef9120 100%);
-}
+    <section class="auth-panel">
+        <div class="auth-box">
+            <div class="auth-card">
+                <img class="card-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}" alt="" width="43" height="34">
+                <h2 class="card-title">Iniciar Sesión</h2>
+                <p class="card-sub">Ingresa tus credenciales para acceder a tu cuenta</p>
 
-.auth-card {
-    background: white;
-    border-radius: 10px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-    width: 100%;
-    max-width: 400px;
-    padding: 2rem;
-    animation: slideUp 0.5s ease-out;
-}
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                    <div class="flashes">
+                        {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}" role="alert">
+                            <i class="fas {% if category == 'success' %}fa-check-circle{% elif category == 'error' %}fa-exclamation-circle{% elif category == 'warning' %}fa-exclamation-triangle{% else %}fa-info-circle{% endif %}" aria-hidden="true"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                {% endwith %}
 
-@keyframes slideUp {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+                <form method="POST" class="auth-form" id="login-form" novalidate>
+                    {{ form.hidden_tag() }}
 
-.auth-header {
-    text-align: center;
-    margin-bottom: 2rem;
-}
+                    <div class="field">
+                        <label class="field-label" for="email">Correo electrónico o Usuario</label>
+                        <div class="field-control{% if form.email.errors %} is-invalid{% endif %}">
+                            <i class="fas fa-envelope field-icon" aria-hidden="true"></i>
+                            {{ form.email(class="field-input", id="email", type="text",
+                                          placeholder="tu@email.com o usuario",
+                                          autocomplete="username") }}
+                        </div>
+                        {% if form.email.errors %}
+                        <p class="field-error" id="email-error" role="alert">
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ form.email.errors[0] }}</span>
+                        </p>
+                        {% endif %}
+                    </div>
 
-.auth-header i {
-    font-size: 2.5rem;
-    color: #f2a517;
-    margin-bottom: 0.5rem;
-}
+                    <div class="field">
+                        <label class="field-label" for="password">Contraseña</label>
+                        <div class="field-control{% if form.password.errors %} is-invalid{% endif %}">
+                            <i class="fas fa-lock field-icon" aria-hidden="true"></i>
+                            {{ form.password(class="field-input field-input--action", id="password",
+                                             placeholder="••••••••",
+                                             autocomplete="current-password") }}
+                            <button type="button" class="field-action" id="toggle-password"
+                                    aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="password">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {% if form.password.errors %}
+                        <p class="field-error" id="password-error" role="alert">
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ form.password.errors[0] }}</span>
+                        </p>
+                        {% endif %}
+                    </div>
 
-.auth-header h1 {
-    margin: 0.5rem 0;
-    color: #161930;
-    font-size: 1.8rem;
-}
+                    <button type="submit" class="btn-submit" id="submit-btn">
+                        <i class="fas fa-sign-in-alt" aria-hidden="true"></i>
+                        <span class="btn-text">Ingresar</span>
+                    </button>
+                </form>
 
-.auth-header p {
-    color: #666;
-    font-size: 0.9rem;
-    margin: 0;
-}
+                <div class="divider"><span>o</span></div>
 
-.auth-form {
-    margin: 1.5rem 0;
-}
+                <p class="card-footer">
+                    ¿No tienes cuenta? <a href="{{ url_for('registro') }}">Regístrate aquí</a>
+                </p>
+            </div>
 
-.form-group {
-    margin-bottom: 1.5rem;
-}
+            <div class="auth-links">
+                <a class="back-link" href="{{ url_for('index') }}">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio
+                </a>
+                <a class="ext-link" href="https://guarandafigueroarepuestos.com" target="_blank" rel="noopener noreferrer">
+                    Ir a guarandafigueroarepuestos.com
+                </a>
+                <p class="support">
+                    Soporte: <a href="mailto:servicioalcliente@repuestosguarandafigueroa.com">servicioalcliente@repuestosguarandafigueroa.com</a>
+                </p>
+            </div>
+        </div>
+    </section>
+</main>
 
-.form-label {
-    display: block;
-    margin-bottom: 0.5rem;
-    font-weight: 600;
-    color: #161930;
-    font-size: 0.95rem;
-}
+<script>
+    (function () {
+        var toggle = document.getElementById('toggle-password');
+        var password = document.getElementById('password');
 
-.form-control {
-    width: 100%;
-    padding: 0.75rem;
-    border: 2px solid #dcdde3;
-    border-radius: 5px;
-    font-size: 0.95rem;
-    transition: all 0.3s ease;
-    box-sizing: border-box;
-}
+        if (toggle && password) {
+            toggle.addEventListener('click', function () {
+                var show = password.type === 'password';
+                password.type = show ? 'text' : 'password';
+                toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+                toggle.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
 
-.form-control:focus {
-    outline: none;
-    border-color: #f2a517;
-    box-shadow: 0 0 0 3px rgba(242, 165, 23, 0.1);
-}
+                var icon = toggle.querySelector('i');
+                if (icon) {
+                    icon.className = show ? 'fas fa-eye-slash' : 'fas fa-eye';
+                }
+                password.focus();
+            });
+        }
 
-.form-control.is-invalid {
-    border-color: #dc3545;
-}
+        var form = document.getElementById('login-form');
+        var submit = document.getElementById('submit-btn');
 
-.invalid-feedback {
-    color: #dc3545;
-    font-size: 0.85rem;
-    margin-top: 0.3rem;
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.btn-primary {
-    background: linear-gradient(135deg, #f2a517 0%, #ef9120 100%);
-    color: white;
-    padding: 0.75rem 1.5rem;
-    border: none;
-    border-radius: 5px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px rgba(242, 165, 23, 0.3);
-}
-
-.btn-block {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-}
-
-.auth-divider {
-    text-align: center;
-    margin: 1.5rem 0;
-    position: relative;
-    color: #999;
-}
-
-.auth-divider::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 50%;
-    width: 100%;
-    height: 1px;
-    background: #e0e0e0;
-}
-
-.auth-divider {
-    position: relative;  
-    z-index: 1;
-}
-
-.auth-divider::after {
-    content: attr(data-text);
-}
-
-.auth-divider {
-    background: white;
-    padding: 0 1rem;
-}
-
-.auth-footer {
-    text-align: center;
-    font-size: 0.9rem;
-}
-
-.auth-footer p {
-    margin: 0;
-    color: #666;
-}
-
-.auth-footer a {
-    color: #f2a517;
-    text-decoration: none;
-    font-weight: 600;
-    transition: color 0.3s ease;
-}
-
-.auth-footer a:hover {
-    color: #ef9120;
-}</style>
-{% endblock %}
+        if (form && submit) {
+            form.addEventListener('submit', function () {
+                submit.disabled = true;
+                submit.innerHTML = '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>'
+                    + '<span class="btn-text">Ingresando...</span>';
+            });
+        }
+    })();
+</script>
+</body>
+</html>

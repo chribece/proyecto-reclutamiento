@@ -237,11 +237,11 @@ def logout():
 
 @app.route('/')
 def index():
-    
+    # Portada pública "Trabaja con Nosotros" para visitantes sin sesión.
+    # No lleva @login_required: es la puerta de entrada al portal.
     if not current_user.is_authenticated:
-        return redirect(url_for('login'))
-    
-    
+        return render_template('landing.html')
+
     # Dashboard diferenciado por rol
     if current_user.rol_nombre == 'candidato':
         # Verificar si el candidato tiene perfil completo
