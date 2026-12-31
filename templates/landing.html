@@ -6,9 +6,35 @@
     <title>Trabaja con Nosotros | Guaranda Figueroa Repuestos</title>
     <meta name="description" content="Portal de reclutamiento de Guaranda Figueroa Repuestos Automotrices: postúlate a nuestras vacantes o regístrate en el banco de talento.">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,600;0,700;0,800;1,800&display=swap">
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='Img/logo-GF.ico') }}">
     <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='Img/logo-GF.png') }}">
     <style>
+        /* ---------- Identidad corporativa GF ---------- */
+        :root {
+            --gf-orange: #f79710;
+            --gf-orange-hover: #f87f11;
+            --gf-navy: #0c1133;
+            --gf-gray: #d6d5d5;
+            --gf-white: #ffffff;
+        }
+
+        @font-face {
+            font-family: 'CORNERO';
+            src: url('/static/fonts/Cornero.otf') format('opentype');
+            font-weight: 800;
+            font-style: italic;
+            font-display: swap;
+        }
+
+        h1, h2, h3, .brand-title {
+            font-family: 'CORNERO', 'Archivo', sans-serif;
+            font-style: italic;
+            font-weight: 800;
+        }
+
         *, *::before, *::after {
             box-sizing: border-box;
         }
@@ -19,13 +45,14 @@
         }
 
         body {
-            font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
-            color: #161930;
+            font-family: 'Archivo SemiExpanded', 'Archivo', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+            color: var(--gf-navy);
             background: #ffffff;
             -webkit-font-smoothing: antialiased;
         }
 
         .landing {
+            position: relative;
             display: grid;
             grid-template-columns: 48% 52%;
             min-height: 100vh;
@@ -34,11 +61,11 @@
         /* ---------- Panel visual (izquierda) ---------- */
         .landing-visual {
             position: relative;
-            background-color: #161930;
+            background-color: var(--gf-navy);
             background-image:
                 linear-gradient(to right, rgba(255, 255, 255, 0) 55%, #ffffff 100%),
                 url("{{ url_for('static', filename='Img/hero-reclutamiento.jpeg') }}"),
-                linear-gradient(135deg, #161930 0%, #232a52 55%, #2c3468 100%);
+                linear-gradient(135deg, var(--gf-navy) 0%, #232a52 55%, #2c3468 100%);
             background-size: cover, cover, cover;
             background-position: center center, center 35%, center center;
             background-repeat: no-repeat, no-repeat, no-repeat;
@@ -46,6 +73,7 @@
 
         /* ---------- Panel de contenido (derecha) ---------- */
         .landing-panel {
+            position: relative;
             display: flex;
             align-items: center;
             background: #ffffff;
@@ -91,19 +119,7 @@
             font-size: 0.875rem;
             font-weight: 600;
             letter-spacing: 0.1em;
-            color: #475569;
-        }
-
-        .brand-pill {
-            font-size: 0.875rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: #475569;
-            border: 1px solid #cbd5e1;
-            border-radius: 999px;
-            padding: 0.3rem 0.7rem;
-            white-space: nowrap;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         /* ---------- Titular ---------- */
@@ -119,7 +135,7 @@
         }
 
         .headline .accent {
-            color: #B45309;
+            color: var(--gf-orange);
         }
 
         /* ---------- Copy ---------- */
@@ -127,7 +143,7 @@
             margin: 0 0 clamp(1.5rem, 3vh, 2rem);
             font-size: 1rem;
             line-height: 1.65;
-            color: #475569;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         /* ---------- CTAs ---------- */
@@ -153,77 +169,74 @@
         }
 
         .btn-primary {
-            background: #f2a517;
-            color: #161930;
+            background: var(--gf-orange);
+            color: var(--gf-navy);
             font-weight: 800;
-            border: 2px solid #f2a517;
-            box-shadow: 0 6px 18px rgba(242, 165, 23, 0.28);
+            border: 2px solid var(--gf-orange);
+            box-shadow: 0 6px 18px rgba(247, 151, 16, 0.28);
         }
 
         .btn-primary:hover {
-            background: #ef9120;
-            border-color: #ef9120;
+            background: var(--gf-orange-hover);
+            border-color: var(--gf-orange-hover);
             transform: translateY(-2px);
-            box-shadow: 0 10px 24px rgba(239, 145, 32, 0.34);
+            box-shadow: 0 10px 24px rgba(248, 127, 17, 0.34);
         }
 
         .btn-secondary {
             background: #ffffff;
-            color: #161930;
+            color: var(--gf-navy);
             font-weight: 600;
-            border: 2px solid #161930;
+            border: 2px solid var(--gf-navy);
         }
 
         .btn-secondary:hover {
-            background: #161930;
+            background: var(--gf-navy);
             color: #ffffff;
             transform: translateY(-2px);
-            box-shadow: 0 10px 24px rgba(22, 25, 48, 0.18);
+            box-shadow: 0 10px 24px rgba(12, 17, 51, 0.18);
         }
 
         .btn:focus-visible,
         .external:focus-visible {
-            outline: 3px solid #161930;
+            outline: 3px solid var(--gf-navy);
             outline-offset: 3px;
         }
 
-        /* ---------- Indicadores ---------- */
-        .stats {
-            list-style: none;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.5rem 1.25rem;
+        /* ---------- Banco de talento ---------- */
+        .talent-note {
             margin: 0 0 clamp(1.25rem, 2.5vh, 1.75rem);
-            padding: 0;
             font-size: 0.875rem;
-            font-weight: 600;
-            color: #475569;
-        }
-
-        .stats li {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-        }
-
-        .stats i {
-            color: #B45309;
-            font-size: 0.9rem;
+            line-height: 1.6;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         /* ---------- Pasos del proceso ---------- */
+        .process {
+            margin: 0 0 clamp(1.5rem, 3vh, 2rem);
+        }
+
+        .process-title {
+            margin: 0 0 0.55rem;
+            font-family: 'Archivo SemiExpanded', 'Archivo', sans-serif;
+            font-style: normal;
+            font-size: 0.875rem;
+            font-weight: 700;
+            letter-spacing: 0;
+            color: var(--gf-navy);
+        }
+
         .steps {
             list-style: none;
             display: flex;
             align-items: center;
             flex-wrap: wrap;
             gap: 0.5rem 0.75rem;
-            margin: 0 0 clamp(1.5rem, 3vh, 2rem);
+            margin: 0;
             padding: 0;
             font-size: 0.875rem;
             font-weight: 600;
-            color: #334155;
+            color: rgba(12, 17, 51, 0.78);
         }
 
         .step {
@@ -232,31 +245,24 @@
             gap: 0.4rem;
         }
 
-        .step i {
-            color: #B45309;
-            font-size: 0.9rem;
-        }
-
         .step-num {
             font-weight: 800;
-            color: #161930;
+            color: var(--gf-navy);
         }
 
         .step + .step::before {
             content: "\2192";
             margin-right: 0.45rem;
-            color: #cbd5e1;
+            color: var(--gf-gray);
             font-weight: 700;
         }
 
-        /* ---------- Enlace "Ingresar" (esquina del panel) ---------- */
-        .panel-top {
-            display: flex;
-            justify-content: flex-end;
-            margin-bottom: 0.35rem;
-        }
-
+        /* ---------- Enlace "Ingresar" (esquina superior derecha) ---------- */
         .login-link {
+            position: absolute;
+            top: clamp(1.25rem, 2.5vw, 2rem);
+            right: clamp(1.25rem, 2.5vw, 2rem);
+            z-index: 2;
             display: inline-flex;
             align-items: center;
             gap: 0.4rem;
@@ -265,18 +271,18 @@
             border-radius: 8px;
             font-size: 0.875rem;
             font-weight: 700;
-            color: #161930;
+            color: var(--gf-navy);
             text-decoration: none;
             transition: background 0.2s ease, border-color 0.2s ease;
         }
 
         .login-link:hover {
-            background: #f1f5f9;
-            border-color: #e2e8f0;
+            background: rgba(12, 17, 51, 0.06);
+            border-color: var(--gf-gray);
         }
 
         .login-link i {
-            color: #B45309;
+            color: var(--gf-orange);
         }
 
         /* ---------- Pie del panel ---------- */
@@ -285,28 +291,30 @@
             flex-direction: column;
             gap: 0.45rem;
             padding-top: clamp(1rem, 2vh, 1.5rem);
-            border-top: 1px solid #e2e8f0;
+            border-top: 1px solid var(--gf-gray);
             font-size: 0.875rem;
-            color: #475569;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         .panel-footer a {
-            color: #475569;
+            color: rgba(12, 17, 51, 0.72);
             text-decoration: none;
         }
 
         .panel-footer a:hover {
-            color: #161930;
+            color: var(--gf-navy);
             text-decoration: underline;
         }
 
         .panel-footer .footer-link {
-            color: #B45309;
+            color: var(--gf-navy);
             font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
         }
 
         .panel-footer .footer-link:hover {
-            color: #8a3f07;
+            color: var(--gf-orange-hover);
         }
 
         .panel-footer .contact {
@@ -319,13 +327,13 @@
             align-items: center;
             gap: 0.4rem;
             font-size: 0.875rem;
-            color: #475569;
+            color: rgba(12, 17, 51, 0.72);
             text-decoration: none;
             transition: color 0.2s ease;
         }
 
         .external:hover {
-            color: #161930;
+            color: var(--gf-navy);
             text-decoration: underline;
         }
 
@@ -342,7 +350,7 @@
                 background-image:
                     linear-gradient(to bottom, rgba(255, 255, 255, 0) 55%, #ffffff 100%),
                     url("{{ url_for('static', filename='Img/hero-reclutamiento.jpeg') }}"),
-                    linear-gradient(135deg, #161930 0%, #232a52 55%, #2c3468 100%);
+                    linear-gradient(135deg, var(--gf-navy) 0%, #232a52 55%, #2c3468 100%);
                 background-position: center center, center 30%, center center;
             }
 
@@ -360,12 +368,12 @@
                 gap: 0.65rem;
             }
 
-            .brand-pill {
-                white-space: normal;
-            }
-
             .login-link {
-                margin-left: 0;
+                top: 0.85rem;
+                right: 0.85rem;
+                background: var(--gf-white);
+                border-color: var(--gf-gray);
+                box-shadow: 0 4px 14px rgba(12, 17, 51, 0.18);
             }
 
             .steps {
@@ -385,12 +393,6 @@
             .btn {
                 width: 100%;
             }
-
-            .stats {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 0.6rem;
-            }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -404,14 +406,12 @@
 <main class="landing">
     <section class="landing-visual" aria-hidden="true"></section>
 
+    <a class="login-link" href="{{ url_for('login') }}">
+        <i class="fas fa-sign-in-alt" aria-hidden="true"></i> Ingresar
+    </a>
+
     <section class="landing-panel">
         <div class="landing-content">
-            <div class="panel-top">
-                <a class="login-link" href="{{ url_for('login') }}">
-                    <i class="fas fa-sign-in-alt" aria-hidden="true"></i> Ingresar
-                </a>
-            </div>
-
             <header class="brand">
                 <img class="brand-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}"
                      alt="" width="48" height="38">
@@ -419,7 +419,6 @@
                     <span class="brand-name">GUARANDA FIGUEROA</span>
                     <span class="brand-sub">REPUESTOS AUTOMOTRICES</span>
                 </div>
-                <span class="brand-pill">Sistema de Reclutamiento</span>
             </header>
 
             <h1 class="headline">
@@ -428,8 +427,8 @@
             </h1>
 
             <p class="lead">
-                Somos distribuidores de repuestos automotrices con 12 agencias en el país.
-                Si te apasiona el sector automotor, crece con nosotros.
+                Somos líderes en repuestos automotrices con 12 agencias a nivel nacional.
+                Si te apasiona el sector automotriz, crece con nosotros.
             </p>
 
             <div class="cta-row">
@@ -441,26 +440,18 @@
                 </a>
             </div>
 
-            <ul class="stats">
-                <li><i class="fas fa-store" aria-hidden="true"></i> 12 Agencias GF</li>
-                <li><i class="fas fa-users" aria-hidden="true"></i> Banco de Talento Abierto</li>
-                <li><i class="fas fa-bolt" aria-hidden="true"></i> Procesos Ágiles 100% en Línea</li>
-            </ul>
+            <p class="talent-note">
+                ¿No encuentras un puesto para ti? Crea tu cuenta y te consideraremos para futuras vacantes.
+            </p>
 
-            <ol class="steps">
-                <li class="step">
-                    <i class="fas fa-file-signature" aria-hidden="true"></i>
-                    <span><span class="step-num">1.</span> Postula</span>
-                </li>
-                <li class="step">
-                    <i class="fas fa-comments" aria-hidden="true"></i>
-                    <span><span class="step-num">2.</span> Entrevista</span>
-                </li>
-                <li class="step">
-                    <i class="fas fa-check-circle" aria-hidden="true"></i>
-                    <span><span class="step-num">3.</span> Resultado</span>
-                </li>
-            </ol>
+            <div class="process">
+                <h2 class="process-title">¿Cómo es el proceso?</h2>
+                <ol class="steps">
+                    <li class="step"><span class="step-num">1.</span> Postula</li>
+                    <li class="step"><span class="step-num">2.</span> Entrevista</li>
+                    <li class="step"><span class="step-num">3.</span> Resultado</li>
+                </ol>
+            </div>
 
             <div class="panel-footer">
                 <a class="footer-link" href="{{ url_for('privacidad') }}">

@@ -6,9 +6,35 @@
     <title>Iniciar Sesión | Sistema de Reclutamiento GF</title>
     <meta name="description" content="Accede al Sistema de Reclutamiento de Guaranda Figueroa Repuestos Automotrices.">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,600;0,700;0,800;1,800&display=swap">
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='Img/logo-GF.ico') }}">
     <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='Img/logo-GF.png') }}">
     <style>
+        /* ---------- Identidad corporativa GF ---------- */
+        :root {
+            --gf-orange: #f79710;
+            --gf-orange-hover: #f87f11;
+            --gf-navy: #0c1133;
+            --gf-gray: #d6d5d5;
+            --gf-white: #ffffff;
+        }
+
+        @font-face {
+            font-family: 'CORNERO';
+            src: url('/static/fonts/Cornero.otf') format('opentype');
+            font-weight: 800;
+            font-style: italic;
+            font-display: swap;
+        }
+
+        h1, h2, h3, .brand-title {
+            font-family: 'CORNERO', 'Archivo', sans-serif;
+            font-style: italic;
+            font-weight: 800;
+        }
+
         *, *::before, *::after {
             box-sizing: border-box;
         }
@@ -19,15 +45,15 @@
         }
 
         body {
-            font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
-            color: #161930;
-            background: #f8fafc;
+            font-family: 'Archivo SemiExpanded', 'Archivo', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+            color: var(--gf-navy);
+            background: #ffffff;
             -webkit-font-smoothing: antialiased;
         }
 
         a:focus-visible,
         button:focus-visible {
-            outline: 3px solid #161930;
+            outline: 3px solid var(--gf-navy);
             outline-offset: 2px;
         }
 
@@ -47,10 +73,10 @@
             gap: 2rem;
             padding: clamp(1.75rem, 3vw, 2.75rem);
             color: #ffffff;
-            background-color: #161930;
+            background-color: var(--gf-navy);
             background-image:
-                linear-gradient(to top, rgba(22, 25, 48, 0.96) 0%, rgba(22, 25, 48, 0.72) 55%, rgba(22, 25, 48, 0.55) 100%),
-                linear-gradient(to right, rgba(22, 25, 48, 0.55) 0%, rgba(22, 25, 48, 0) 55%),
+                linear-gradient(to top, rgba(12, 17, 51, 0.96) 0%, rgba(12, 17, 51, 0.72) 55%, rgba(12, 17, 51, 0.55) 100%),
+                linear-gradient(to right, rgba(12, 17, 51, 0.55) 0%, rgba(12, 17, 51, 0) 55%),
                 url("{{ url_for('static', filename='Img/login-bg.jpeg') }}");
             background-size: cover, cover, cover;
             background-position: center center, center center, center 30%;
@@ -84,7 +110,7 @@
         }
 
         .vb-name-alt {
-            color: #f2a517;
+            color: var(--gf-orange);
         }
 
         .vb-sub {
@@ -115,7 +141,7 @@
         }
 
         .visual-pill i {
-            color: #f2a517;
+            color: var(--gf-orange);
             font-size: 0.7rem;
         }
 
@@ -128,7 +154,7 @@
         }
 
         .visual-title span {
-            color: #f2a517;
+            color: var(--gf-orange);
         }
 
         .visual-sub {
@@ -161,7 +187,7 @@
 
         .vcard i {
             grid-row: span 2;
-            color: #f2a517;
+            color: var(--gf-orange);
             font-size: 1.1rem;
         }
 
@@ -187,7 +213,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #f8fafc;
+            background: #ffffff;
             min-width: 0;
             padding: clamp(1.5rem, 4vw, 3rem);
         }
@@ -199,8 +225,9 @@
 
         .auth-card {
             background: #ffffff;
+            border: 1px solid var(--gf-gray);
             border-radius: 16px;
-            box-shadow: 0 18px 45px rgba(22, 25, 48, 0.10);
+            box-shadow: 0 18px 45px rgba(12, 17, 51, 0.10);
             padding: 2.5rem;
         }
 
@@ -215,7 +242,7 @@
             margin: 0 0 0.35rem;
             font-size: 1.5rem;
             font-weight: 800;
-            color: #161930;
+            color: var(--gf-navy);
             text-align: center;
         }
 
@@ -223,7 +250,7 @@
             margin: 0 0 1.6rem;
             font-size: 0.85rem;
             line-height: 1.5;
-            color: #64748b;
+            color: rgba(12, 17, 51, 0.72);
             text-align: center;
         }
 
@@ -264,9 +291,9 @@
         }
 
         .flash-warning {
-            background: #fffbeb;
-            border-color: #fde68a;
-            color: #92400e;
+            background: rgba(247, 151, 16, 0.12);
+            border-color: rgba(247, 151, 16, 0.4);
+            color: var(--gf-navy);
         }
 
         .flash-info,
@@ -286,7 +313,7 @@
             margin-bottom: 0.4rem;
             font-size: 0.78rem;
             font-weight: 700;
-            color: #161930;
+            color: var(--gf-navy);
         }
 
         .field-control {
@@ -298,7 +325,7 @@
         .field-icon {
             position: absolute;
             left: 0.95rem;
-            color: #94a3b8;
+            color: rgba(12, 17, 51, 0.5);
             font-size: 0.88rem;
             pointer-events: none;
         }
@@ -306,23 +333,23 @@
         .field-input {
             width: 100%;
             padding: 0.8rem 0.95rem 0.8rem 2.6rem;
-            border: 1.5px solid #e2e8f0;
+            border: 1.5px solid var(--gf-gray);
             border-radius: 10px;
             background: #ffffff;
-            color: #161930;
+            color: var(--gf-navy);
             font-size: 0.9rem;
             font-family: inherit;
             transition: border-color 0.2s ease, box-shadow 0.2s ease;
         }
 
         .field-input::placeholder {
-            color: #94a3b8;
+            color: rgba(12, 17, 51, 0.5);
         }
 
         .field-input:focus {
             outline: none;
-            border-color: #f2a517;
-            box-shadow: 0 0 0 3px rgba(242, 165, 23, 0.18);
+            border-color: var(--gf-orange);
+            box-shadow: 0 0 0 3px rgba(247, 151, 16, 0.18);
         }
 
         .field-input--action {
@@ -343,14 +370,14 @@
             border: 0;
             border-radius: 8px;
             background: transparent;
-            color: #64748b;
+            color: rgba(12, 17, 51, 0.72);
             cursor: pointer;
             transition: background 0.2s ease, color 0.2s ease;
         }
 
         .field-action:hover {
-            background: #f1f5f9;
-            color: #161930;
+            background: rgba(12, 17, 51, 0.06);
+            color: var(--gf-navy);
         }
 
         .field-control.is-invalid .field-input {
@@ -377,8 +404,8 @@
             padding: 0.9rem 1.25rem;
             border: 0;
             border-radius: 10px;
-            background: #f2a517;
-            color: #161930;
+            background: var(--gf-orange);
+            color: var(--gf-navy);
             font-family: inherit;
             font-size: 0.95rem;
             font-weight: 800;
@@ -388,9 +415,9 @@
         }
 
         .btn-submit:hover:not(:disabled) {
-            background: #ef9120;
+            background: var(--gf-orange-hover);
             transform: translateY(-1px);
-            box-shadow: 0 10px 22px rgba(239, 145, 32, 0.32);
+            box-shadow: 0 10px 22px rgba(248, 127, 17, 0.32);
         }
 
         .btn-submit:disabled {
@@ -405,7 +432,7 @@
             gap: 0.75rem;
             margin: 1.5rem 0 1.1rem;
             font-size: 0.74rem;
-            color: #94a3b8;
+            color: rgba(12, 17, 51, 0.5);
         }
 
         .divider::before,
@@ -413,18 +440,18 @@
             content: "";
             flex: 1;
             height: 1px;
-            background: #e2e8f0;
+            background: var(--gf-gray);
         }
 
         .card-footer {
             margin: 0;
             text-align: center;
             font-size: 0.85rem;
-            color: #64748b;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         .card-footer a {
-            color: #b4690e;
+            color: var(--gf-navy);
             font-weight: 800;
             text-decoration: none;
         }
@@ -448,33 +475,33 @@
             display: inline-flex;
             align-items: center;
             gap: 0.4rem;
-            color: #161930;
+            color: var(--gf-navy);
             font-weight: 700;
             text-decoration: none;
         }
 
         .back-link:hover {
-            color: #b4690e;
+            color: var(--gf-navy);
         }
 
         .ext-link {
-            color: #64748b;
+            color: rgba(12, 17, 51, 0.72);
             text-decoration: none;
         }
 
         .ext-link:hover {
-            color: #161930;
+            color: var(--gf-navy);
             text-decoration: underline;
         }
 
         .support {
             margin: 0;
-            color: #64748b;
+            color: rgba(12, 17, 51, 0.72);
             overflow-wrap: anywhere;
         }
 
         .support a {
-            color: #64748b;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         /* ---------- Móvil / tablet ---------- */
@@ -489,7 +516,7 @@
                 gap: 0.9rem;
                 padding: 1.25rem;
                 background-image:
-                    linear-gradient(to top, rgba(22, 25, 48, 0.92) 0%, rgba(22, 25, 48, 0.66) 60%, rgba(22, 25, 48, 0.5) 100%),
+                    linear-gradient(to top, rgba(12, 17, 51, 0.92) 0%, rgba(12, 17, 51, 0.66) 60%, rgba(12, 17, 51, 0.5) 100%),
                     url("{{ url_for('static', filename='Img/login-bg.jpeg') }}");
                 background-size: cover, cover;
                 background-position: center center, center 30%;

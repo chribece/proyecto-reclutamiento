@@ -1,14 +1,44 @@
-/* Variables de colores corporativos */
+/* ============================================================
+   Identidad visual corporativa — Guaranda Figueroa
+   Paleta oficial (4 colores + blanco). No introducir otros tonos
+   de naranja/ambar fuera de esta lista.
+   ============================================================ */
 :root {
-    --color-primary: #f2a517;
-    --color-secondary: #ef9120;
-    --color-dark: #161930;
-    --color-light: #dcdde3;
-    --color-white: #ffffff;
+    /* Colores corporativos oficiales */
+    --gf-orange: #f79710;
+    --gf-orange-hover: #f87f11;
+    --gf-navy: #0c1133;
+    --gf-gray: #d6d5d5;
+    --gf-white: #ffffff;
+
+    /* Alias usados por el resto de la hoja (compatibilidad) */
+    --color-primary: var(--gf-orange);
+    --color-secondary: var(--gf-orange-hover);
+    --color-dark: var(--gf-navy);
+    --color-light: var(--gf-gray);
+    --color-white: var(--gf-white);
+
+    /* Colores semanticos de estado (no son marca: se mantienen para
+       que exito/error/advertencia sigan siendo distinguibles) */
     --color-success: #28a745;
     --color-danger: #dc3545;
     --color-warning: #ffc107;
     --color-info: #17a2b8;
+}
+
+/* ------------------------------------------------------------
+   Tipografia corporativa
+   CORNERO: archivo local en static/fonts/Cornero.otf.
+   Si algun dia se sirve en woff2, anadir aqui:
+   src: url('/static/fonts/CORNERO.woff2') format('woff2'),
+        url('/static/fonts/Cornero.otf') format('opentype');
+   ------------------------------------------------------------ */
+@font-face {
+    font-family: 'CORNERO';
+    src: url('/static/fonts/Cornero.otf') format('opentype');
+    font-weight: 800;
+    font-style: italic;
+    font-display: swap;
 }
 
 * {
@@ -18,17 +48,25 @@
 }
 
 body {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-color: var(--color-light);
-    color: var(--color-dark);
+    font-family: 'Archivo SemiExpanded', 'Archivo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: var(--gf-gray);
+    color: var(--gf-navy);
     line-height: 1.6;
+}
+
+h1, h2, h3, h4,
+.brand-title {
+    font-family: 'CORNERO', 'Archivo', sans-serif;
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: 0.01em;
 }
 
 /* Navbar */
 .navbar {
-    background: linear-gradient(135deg, var(--color-dark) 0%, #2a2d4a 100%);
+    background: var(--gf-navy);
     padding: 1rem 2rem;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 10px rgba(12, 17, 51, 0.1);
     position: sticky;
     top: 0;
     z-index: 1000;
@@ -154,7 +192,7 @@ body {
 .card {
     background: var(--color-white);
     border-radius: 12px;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.07);
+    box-shadow: 0 4px 6px rgba(12, 17, 51,0.07);
     padding: 1.5rem;
     margin-bottom: 1.5rem;
     transition: transform 0.2s, box-shadow 0.2s;
@@ -162,7 +200,7 @@ body {
 
 .card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 15px rgba(0,0,0,0.1);
+    box-shadow: 0 8px 15px rgba(12, 17, 51,0.1);
 }
 
 .card-header {
@@ -204,7 +242,7 @@ body {
     right: -50%;
     width: 100%;
     height: 100%;
-    background: radial-gradient(circle, rgba(242, 165, 23, 0.1) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba(247, 151, 16, 0.1) 0%, transparent 70%);
 }
 
 .stat-number {
@@ -215,7 +253,7 @@ body {
 }
 
 .stat-label {
-    color: #666;
+    color: rgba(12, 17, 51, 0.72);
     font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 1px;
@@ -243,7 +281,7 @@ body {
 
 .btn-primary:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(242, 165, 23, 0.4);
+    box-shadow: 0 4px 12px rgba(247, 151, 16, 0.4);
 }
 
 .btn-secondary {
@@ -252,7 +290,7 @@ body {
 }
 
 .btn-secondary:hover {
-    background-color: #2a2d4a;
+    background-color: var(--gf-navy);
 }
 
 .btn-danger {
@@ -274,7 +312,7 @@ body {
 .table-container {
     overflow-x: auto;
     border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 4px rgba(12, 17, 51,0.05);
 }
 
 .table {
@@ -284,7 +322,7 @@ body {
 }
 
 .table th {
-    background: linear-gradient(135deg, var(--color-dark) 0%, #2a2d4a 100%);
+    background: linear-gradient(135deg, var(--color-dark) 0%, var(--gf-navy) 100%);
     color: var(--color-primary);
     padding: 1rem;
     text-align: left;
@@ -296,11 +334,11 @@ body {
 
 .table td {
     padding: 1rem;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--gf-gray);
 }
 
 .table tr:hover {
-    background-color: rgba(242, 165, 23, 0.05);
+    background-color: rgba(247, 151, 16, 0.05);
 }
 
 /* Forms */
@@ -318,7 +356,7 @@ body {
 .form-control {
     width: 100%;
     padding: 0.75rem;
-    border: 2px solid #ddd;
+    border: 2px solid var(--gf-gray);
     border-radius: 6px;
     font-size: 1rem;
     transition: border-color 0.3s;
@@ -327,12 +365,12 @@ body {
 .form-control:focus {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px rgba(242, 165, 23, 0.1);
+    box-shadow: 0 0 0 3px rgba(247, 151, 16, 0.1);
 }
 
 .form-select {
     appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23161930' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%230c1133' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 1rem center;
     padding-right: 2.5rem;
@@ -348,7 +386,7 @@ body {
 }
 
 .badge-recibido { background-color: #e3f2fd; color: #1976d2; }
-.badge-revision { background-color: #fff3e0; color: #f57c00; }
+.badge-revision { background-color: rgba(247, 151, 16, 0.12); color: var(--gf-orange); }
 .badge-entrevista { background-color: #f3e5f5; color: #7b1fa2; }
 .badge-oferta { background-color: #e8f5e9; color: #388e3c; }
 .badge-contratado { background-color: #c8e6c9; color: #2e7d32; }
@@ -398,7 +436,7 @@ body {
     left: 0;
     right: 0;
     height: 4px;
-    background: #ddd;
+    background: var(--gf-gray);
     z-index: 0;
 }
 
@@ -414,13 +452,13 @@ body {
     height: 44px;
     border-radius: 50%;
     background: var(--color-white);
-    border: 4px solid #ddd;
+    border: 4px solid var(--gf-gray);
     margin: 0 auto 0.5rem;
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: bold;
-    color: #999;
+    color: rgba(12, 17, 51, 0.55);
     transition: all 0.3s;
 }
 
@@ -439,7 +477,7 @@ body {
 
 .pipeline-label {
     font-size: 0.85rem;
-    color: #666;
+    color: rgba(12, 17, 51, 0.72);
     font-weight: 500;
 }
 
@@ -456,7 +494,7 @@ body {
     padding: 1rem;
     background: var(--color-white);
     border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 4px rgba(12, 17, 51,0.05);
 }
 
 /* Footer */
@@ -530,7 +568,7 @@ body {
 .puntaje-barra {
     width: 60px;
     height: 8px;
-    background-color: #eee;
+    background-color: var(--gf-gray);
     border-radius: 4px;
     overflow: hidden;
     position: relative;
@@ -549,7 +587,7 @@ body {
 }
 
 .texto-muted {
-    color: #999;
+    color: rgba(12, 17, 51, 0.55);
 }
 
 /* Clases para diferentes anchos de barra */
@@ -590,7 +628,7 @@ body {
     background-color: var(--color-dark);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 5px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 4px 20px rgba(12, 17, 51, 0.3);
     min-width: 200px;
     opacity: 0;
     visibility: hidden;
