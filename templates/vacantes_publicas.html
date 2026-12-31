@@ -184,17 +184,11 @@
         }
 
         .counter {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            margin-top: 1rem;
-            padding: 0.35rem 0.75rem;
-            border-radius: 999px;
-            background: rgba(247, 151, 16, 0.12);
-            border: 1px solid rgba(247, 151, 16, 0.4);
-            color: var(--gf-navy);
+            display: block;
+            margin-top: 0.75rem;
             font-size: 0.875rem;
-            font-weight: 700;
+            font-weight: 600;
+            color: rgba(12, 17, 51, 0.72);
         }
 
         /* ---------- Tarjetas de vacantes ---------- */
@@ -271,11 +265,29 @@
         }
 
         .card-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.55rem;
             margin-top: auto;
         }
 
         .card-actions .btn {
             width: 100%;
+        }
+
+        .badge-applied {
+            display: inline-flex;
+            align-items: center;
+            align-self: flex-start;
+            gap: 0.4rem;
+            padding: 0.28rem 0.6rem;
+            border-radius: 999px;
+            background: rgba(12, 17, 51, 0.06);
+            border: 1px solid var(--gf-gray);
+            color: var(--gf-navy);
+            font-size: 0.875rem;
+            font-weight: 700;
         }
 
         /* ---------- Empty state (Banco de Talento) ---------- */
@@ -359,16 +371,50 @@
         .page-footer .footer-link {
             color: var(--gf-navy);
             font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
         }
 
         @media (max-width: 640px) {
-            .topbar-actions {
-                width: 100%;
-                margin-left: 0;
+            .topbar {
+                flex-wrap: nowrap;
+                gap: 0.55rem;
+                padding: 0.7rem 1rem;
             }
 
+            .topbar-logo {
+                height: 26px;
+            }
+
+            .topbar-brand {
+                min-width: 0;
+            }
+
+            .topbar-name {
+                font-size: 0.75rem;
+                letter-spacing: 0.06em;
+                white-space: nowrap;
+            }
+
+            .topbar-sub {
+                font-size: 0.6875rem;
+                letter-spacing: 0.06em;
+                white-space: nowrap;
+            }
+
+            .topbar-actions {
+                margin-left: auto;
+                gap: 0;
+            }
+
+            /* "Crear cuenta" ya aparece al postularse */
             .topbar-actions .btn {
-                flex: 1;
+                display: none;
+            }
+
+            .topbar-actions .link-plain {
+                padding: 0.35rem 0.5rem;
+                font-size: 0.8125rem;
             }
 
             .grid {
@@ -395,58 +441,52 @@
         <a class="link-plain" href="{{ url_for('login') }}">
             <i class="fas fa-sign-in-alt" aria-hidden="true"></i> Ingresar
         </a>
-        <a class="btn btn-primary" href="{{ url_for('registro') }}">Crear cuenta</a>
+        <a class="btn btn-secondary" href="{{ url_for('registro') }}">Crear cuenta</a>
     </div>
 </header>
 
 <main class="wrap">
+    {% if cargos %}
     <div class="page-head">
         <h1 class="page-title">Vacantes disponibles</h1>
         <p class="page-sub">
-            Estas son las posiciones abiertas en nuestras 12 agencias. Para postularte necesitas
-            una cuenta: si aún no tienes, créala en menos de un minuto.
+            Elige un cargo para ver el detalle y postularte.
         </p>
-        {% if cargos %}
         <span class="counter">
-            <i class="fas fa-briefcase" aria-hidden="true"></i>
             {{ cargos|length }} vacante{% if cargos|length != 1 %}s{% endif %} activa{% if cargos|length != 1 %}s{% endif %}
         </span>
-        {% endif %}
     </div>
 
-    {% if cargos %}
     <div class="grid">
         {% for cargo in cargos %}
         <article class="card">
             <h2 class="card-title">{{ cargo.nombre }}</h2>
             <ul class="meta">
-                {% if cargo.departamento %}
-                <li><i class="fas fa-layer-group" aria-hidden="true"></i> {{ cargo.departamento }}</li>
+                {% if cargo.nombre_sucursal %}
+                <li>
+                    <i class="fas fa-store" aria-hidden="true"></i>
+                    {{ cargo.nombre_sucursal }}{% if cargo.ciudad_sucursal %} · {{ cargo.ciudad_sucursal }}{% endif %}
+                </li>
                 {% endif %}
-                <li><i class="fas fa-map-marker-alt" aria-hidden="true"></i> {{ cargo.nombre_sucursal or 'Por confirmar' }}</li>
                 {% if cargo.tipo_contrato %}
                 <li><i class="fas fa-clock" aria-hidden="true"></i> {{ cargo.tipo_contrato }}</li>
                 {% endif %}
+                {% if cargo.fecha_cierre %}
+                <li><i class="fas fa-calendar-day" aria-hidden="true"></i> Cierra el {{ cargo.fecha_cierre.strftime('%d/%m/%Y') }}</li>
+                {% endif %}
             </ul>
             {% if cargo.descripcion %}
-            <p class="card-desc">{{ cargo.descripcion|truncate(150, True, '…') }}</p>
-            {% endif %}
-            {% if cargo.salario_minimo %}
-            <span class="salary">
-                <i class="fas fa-dollar-sign" aria-hidden="true"></i>
-                {{ "%.2f"|format(cargo.salario_minimo) }} - {{ "%.2f"|format(cargo.salario_maximo or cargo.salario_minimo) }}
-            </span>
+            <p class="card-desc">{{ cargo.descripcion|truncate(140, True, '…') }}</p>
             {% endif %}
             <div class="card-actions">
-                {% if current_user.is_authenticated %}
-                <a class="btn btn-primary" href="{{ url_for('postular_a_cargo', id_cargo=cargo.id_cargo) }}">
-                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Postularme
-                </a>
-                {% else %}
-                <a class="btn btn-primary" href="{{ url_for('login') }}">
-                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Postularme
-                </a>
+                {% if cargo.id_cargo in postulados %}
+                <span class="badge-applied">
+                    <i class="fas fa-check" aria-hidden="true"></i> Ya te postulaste
+                </span>
                 {% endif %}
+                <a class="btn btn-primary" href="{{ url_for('vacante_detalle', id_cargo=cargo.id_cargo) }}">
+                    Ver detalle <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </a>
             </div>
         </article>
         {% endfor %}
@@ -456,17 +496,13 @@
         <div class="empty-icon">
             <i class="fas fa-user-plus" aria-hidden="true"></i>
         </div>
-        <h2 class="empty-title">Por el momento no tenemos vacantes abiertas</h2>
+        <h2 class="empty-title">Hoy no hay vacantes abiertas</h2>
         <p class="empty-text">
-            Pero siempre buscamos talento para nuestras 12 agencias. Registra tu hoja de vida y
-            te contactaremos cuando se abra una oportunidad acorde a tu perfil.
+            Deja tu hoja de vida y te contactaremos si se abre un puesto acorde a tu perfil.
         </p>
         <div class="empty-actions">
             <a class="btn btn-primary" href="{{ url_for('registro') }}">
-                <i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar mi hoja de vida
-            </a>
-            <a class="empty-link" href="https://guarandafigueroarepuestos.com" target="_blank" rel="noopener noreferrer">
-                <i class="fas fa-arrow-left" aria-hidden="true"></i> Ir a guarandafigueroarepuestos.com
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> Crear cuenta y subir CV
             </a>
         </div>
     </div>

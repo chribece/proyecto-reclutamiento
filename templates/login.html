@@ -663,7 +663,7 @@
                 <div class="divider"><span>o</span></div>
 
                 <p class="card-footer">
-                    ¿No tienes cuenta? <a href="{{ url_for('registro') }}">Regístrate aquí</a>
+                    ¿No tienes cuenta? <a href="{{ url_for('registro', next=request.args.get('next')) }}">Regístrate aquí</a>
                 </p>
             </div>
 

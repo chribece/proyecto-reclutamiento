@@ -13,6 +13,7 @@
 
         <form method="POST" class="auth-form" novalidate>
             {{ form.hidden_tag() }}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 
             <div class="form-group">
                 {{ form.email.label(class="form-label") }}
@@ -64,7 +65,7 @@
         <div class="auth-divider">o</div>
 
         <div class="auth-footer">
-            <p>¿Ya tienes cuenta? <a href="{{ url_for('login') }}">Inicia sesión aquí</a></p>
+            <p>¿Ya tienes cuenta? <a href="{{ url_for('login', next=next_url) }}">Inicia sesión aquí</a></p>
         </div>
     </div>
 </div>

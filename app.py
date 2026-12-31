@@ -179,12 +179,13 @@ def registro():
         return redirect(url_for('index'))
     
     form = RegisterForm()
+    siguiente = _destino_seguro()
 
     if form.validate_on_submit():
         # Validación adicional: verificar que las contraseñas coincidan
         if form.password.data != form.password_confirm.data:
             flash('Las contraseñas no coinciden. Por favor verifica e intenta nuevamente.', 'error')
-            return render_template('registro.html', form=form)
+            return render_template('registro.html', form=form, next_url=siguiente)
         
         try:
             # 🔒 SEGURIDAD: el registro público crea SIEMPRE Candidatos (rol 4).
@@ -217,6 +218,8 @@ def registro():
             usuario.save()
             
             flash('¡Cuenta creada exitosamente! Por favor inicia sesión', 'success')
+            if siguiente:
+                return redirect(url_for('login', next=siguiente))
             return redirect(url_for('login'))
         except Exception as e:
             flash(f'Error al crear la cuenta: {str(e)}', 'error')
@@ -225,8 +228,8 @@ def registro():
         for field_name, field_errors in form.errors.items():
             for error in field_errors:
                 flash(f'Error en {field_name}: {error}', 'error')
-    
-    return render_template('registro.html', form=form)
+
+    return render_template('registro.html', form=form, next_url=siguiente)
 
 @app.route('/logout')
 @login_required
@@ -291,15 +294,73 @@ def index():
 def about():
     return render_template('about.html')
 
+def _cargos_postulados(email):
+    """ids de cargo a los que el candidato (por email) ya se postuló."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT p.id_cargo
+              FROM postulaciones p
+              JOIN candidatos c ON c.cedula = p.cedula
+             WHERE c.email = %s AND p.activo = TRUE
+        ''', (email,))
+        return {row['id_cargo'] for row in cursor.fetchall()}
+
+
+def _destino_seguro():
+    """Devuelve el `next` recibido solo si es una ruta interna válida."""
+    destino = request.values.get('next')
+    return destino if is_safe_url(destino) else None
+
+
+def _vacante_publica(id_cargo):
+    """Cargo activo con datos de sucursal (nombre y ciudad), o None."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT c.*, s.nombre AS nombre_sucursal, s.ciudad AS ciudad_sucursal
+              FROM cargos c
+              LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal
+             WHERE c.id_cargo = %s
+        ''', (id_cargo,))
+        return cursor.fetchone()
+
+
 @app.route('/vacantes')
 def vacantes_publicas():
-    """Listado público de vacantes activas (solo lectura, sin login).
+    """Listado público de vacantes activas (solo lectura, sin login)."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT c.*, s.nombre AS nombre_sucursal, s.ciudad AS ciudad_sucursal
+              FROM cargos c
+              LEFT JOIN sucursales s ON c.id_sucursal = s.id_sucursal
+             WHERE c.estado = 'Activo'
+             ORDER BY c.fecha_cierre ASC NULLS LAST, c.fecha_creacion DESC
+        ''')
+        cargos = cursor.fetchall()
 
-    Permite al visitante ver si hay puestos abiertos antes de registrarse.
-    El botón "Postularme" de cada tarjeta envía al login si no hay sesión.
-    """
-    cargos = Cargo.get_all(estado='Activo')
-    return render_template('vacantes_publicas.html', cargos=cargos)
+    postulados = set()
+    if current_user.is_authenticated and current_user.rol_nombre == 'candidato':
+        postulados = _cargos_postulados(current_user.email)
+
+    return render_template('vacantes_publicas.html', cargos=cargos, postulados=postulados)
+
+
+@app.route('/vacantes/<int:id_cargo>')
+def vacante_detalle(id_cargo):
+    """Detalle público de una vacante activa (solo lectura, sin login)."""
+    cargo = _vacante_publica(id_cargo)
+
+    if not cargo or cargo['estado'] != 'Activo':
+        flash('La vacante no está disponible', 'warning')
+        return redirect(url_for('vacantes_publicas'))
+
+    ya_postulado = False
+    if current_user.is_authenticated and current_user.rol_nombre == 'candidato':
+        ya_postulado = id_cargo in _cargos_postulados(current_user.email)
+
+    return render_template('vacante_detalle.html', cargo=cargo, ya_postulado=ya_postulado)
 
 @app.route('/privacidad')
 def privacidad():
@@ -428,6 +489,9 @@ def completar_perfil_candidato():
                 _guardar_curriculum(request.files.get('curriculum'), candidato.cedula)
                 
                 flash(' Perfil de candidato completado exitosamente', 'success')
+                siguiente = _destino_seguro()
+                if siguiente:
+                    return redirect(siguiente)
                 return redirect(url_for('index'))
                 
             except Exception as e:
@@ -520,7 +584,8 @@ def postular_a_cargo(id_cargo):
     
     if not candidato:
         flash('Debes completar tu perfil de candidato para postularte a vacantes', 'warning')
-        return redirect(url_for('completar_perfil_candidato'))
+        return redirect(url_for('completar_perfil_candidato',
+                                next=url_for('postular_a_cargo', id_cargo=id_cargo)))
     
     if request.method == 'POST':
         # Verificar si ya está postulado
