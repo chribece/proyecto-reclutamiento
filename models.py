@@ -926,3 +926,111 @@ class EstadisticasRRHH:
                 'total_cargos': 0,
                 'por_estado': {},
             }
+
+
+@dataclass
+class PasswordReset:
+    """Token de recuperación de contraseña (se guarda el hash, nunca el token)."""
+    id_reset: Optional[int] = None
+    id_usuario: Optional[int] = None
+    token_hash: str = ""
+    ip_solicitud: Optional[str] = None
+    expira_en: Optional[datetime] = None
+    usado_en: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+
+    @classmethod
+    def from_row(cls, row: Dict) -> 'PasswordReset':
+        return cls(
+            id_reset=row.get('id_reset'),
+            id_usuario=row.get('id_usuario'),
+            token_hash=(row.get('token_hash') or '').strip(),
+            ip_solicitud=row.get('ip_solicitud'),
+            expira_en=row.get('expira_en'),
+            usado_en=row.get('usado_en'),
+            created_at=row.get('created_at'),
+        )
+
+    @classmethod
+    def crear(cls, id_usuario: int, token_hash: str, ip: Optional[str],
+              minutos: int) -> int:
+        """Invalida los tokens previos del usuario y crea uno nuevo."""
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                UPDATE password_resets
+                   SET usado_en = now()
+                 WHERE id_usuario = %s AND usado_en IS NULL
+                ''',
+                (id_usuario,),
+            )
+            cursor.execute(
+                '''
+                INSERT INTO password_resets (id_usuario, token_hash, ip_solicitud, expira_en)
+                VALUES (%s, %s, %s, now() + make_interval(mins => %s))
+                RETURNING id_reset
+                ''',
+                (id_usuario, token_hash, ip, minutos),
+            )
+            return cursor.fetchone()['id_reset']
+
+    @classmethod
+    def vigente(cls, token_hash: str) -> Optional['PasswordReset']:
+        """Token sin usar y sin caducar, o None."""
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                SELECT *
+                  FROM password_resets
+                 WHERE token_hash = %s
+                   AND usado_en IS NULL
+                   AND expira_en > now()
+                 LIMIT 1
+                ''',
+                (token_hash,),
+            )
+            row = cursor.fetchone()
+            return cls.from_row(row) if row else None
+
+    @classmethod
+    def marcar_usado(cls, id_reset: int) -> None:
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                'UPDATE password_resets SET usado_en = now() WHERE id_reset = %s',
+                (id_reset,),
+            )
+
+    @classmethod
+    def segundos_desde_ultimo(cls, id_usuario: int) -> Optional[int]:
+        """Segundos desde la última solicitud del usuario (None si es la primera)."""
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                SELECT EXTRACT(EPOCH FROM (now() - MAX(created_at)))::int AS segundos
+                  FROM password_resets
+                 WHERE id_usuario = %s
+                ''',
+                (id_usuario,),
+            )
+            row = cursor.fetchone()
+            return row['segundos'] if row and row['segundos'] is not None else None
+
+    @classmethod
+    def solicitudes_por_ip(cls, ip: str, minutos: int) -> int:
+        """Solicitudes hechas desde una IP en los últimos N minutos."""
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                SELECT count(*) AS total
+                  FROM password_resets
+                 WHERE ip_solicitud = %s
+                   AND created_at > now() - make_interval(mins => %s)
+                ''',
+                (ip, minutos),
+            )
+            return cursor.fetchone()['total']

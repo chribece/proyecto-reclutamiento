@@ -380,6 +380,22 @@
             color: var(--gf-error);
         }
 
+        .forgot {
+            margin: 0.5rem 0 0;
+            text-align: right;
+            font-size: 0.78rem;
+        }
+
+        .forgot a {
+            color: var(--gf-navy);
+            font-weight: 700;
+            text-decoration: underline;
+        }
+
+        .forgot a:hover {
+            color: var(--gf-orange-hover);
+        }
+
         /* ---------- Botón ---------- */
         .btn-submit {
             width: 100%;
@@ -623,6 +639,9 @@
                             <span>{{ form.password.errors[0] }}</span>
                         </p>
                         {% endif %}
+                        <p class="forgot">
+                            <a href="{{ url_for('recuperar_password') }}">¿Olvidaste tu contraseña?</a>
+                        </p>
                     </div>
 
                     <button type="submit" class="btn-submit" id="submit-btn">

@@ -54,6 +54,36 @@ class Config:
     )
     MAX_CONTENT_LENGTH = 5 * 1024 * 1024  # 5 MB
 
+    # Correo saliente (recuperación de contraseña).
+    # Por defecto apunta a MailHog (127.0.0.1:1025, sin TLS ni credenciales),
+    # que es el servidor de pruebas local. En producción se fijan MAIL_* reales.
+    MAIL_SERVER = os.environ.get('MAIL_SERVER', '127.0.0.1')
+    MAIL_PORT = int(os.environ.get('MAIL_PORT', 1025))
+    MAIL_USE_TLS = os.environ.get('MAIL_USE_TLS', 'false').lower() == 'true'
+    MAIL_USE_SSL = os.environ.get('MAIL_USE_SSL', 'false').lower() == 'true'
+    MAIL_USERNAME = os.environ.get('MAIL_USERNAME') or None
+    MAIL_PASSWORD = os.environ.get('MAIL_PASSWORD') or None
+    MAIL_DEFAULT_SENDER = os.environ.get(
+        'MAIL_DEFAULT_SENDER', 'no-reply@repuestosguarandafigueroa.com'
+    )
+    MAIL_TIMEOUT = int(os.environ.get('MAIL_TIMEOUT', 10))
+
+    # URL pública del sitio para armar el enlace del correo detrás de un proxy.
+    APP_BASE_URL = (os.environ.get('APP_BASE_URL') or '').rstrip('/') or None
+
+    # Proxies inversos de confianza (nginx/traefik). 0 = ninguno.
+    # Con proxy detrás de TLS: 1, para que request.remote_addr (límite de IP)
+    # y el esquema https del enlace del correo sean los reales.
+    TRUST_PROXY_HOPS = int(os.environ.get('TRUST_PROXY_HOPS', 0))
+
+    # Recuperación de contraseña
+    PASSWORD_RESET_MINUTOS = int(os.environ.get('PASSWORD_RESET_MINUTOS', 30))
+    PASSWORD_RESET_ESPERA_MINUTOS = int(os.environ.get('PASSWORD_RESET_ESPERA_MINUTOS', 5))
+    PASSWORD_RESET_MAX_POR_IP = int(os.environ.get('PASSWORD_RESET_MAX_POR_IP', 5))
+    PASSWORD_RESET_VENTANA_IP_MINUTOS = int(
+        os.environ.get('PASSWORD_RESET_VENTANA_IP_MINUTOS', 10)
+    )
+
     # Colores corporativos para uso en templates
     COLORS = {
         'primary': '#f2a517',      # Amarillo/Dorado

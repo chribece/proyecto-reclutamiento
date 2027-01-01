@@ -1,24 +1,39 @@
 from flask import (Flask, render_template, request, redirect, url_for, flash,
                    jsonify, abort, send_from_directory, session)
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
+from flask_mail import Mail, Message
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
 from config import Config
 from database import db
 from report_generator import report_generator, create_pdf_response
 from models import (Cargo, Candidato, Postulacion, EstadisticasRRHH, Usuario,
-                    Referencia, Experiencia, EstadoPipeline)
-from forms import CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm, BusquedaCandidatoForm, LoginForm, RegisterForm, AdminUserForm, ReferenciaForm, ExperienciaForm
+                    Referencia, Experiencia, EstadoPipeline, PasswordReset)
+from forms import CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm, BusquedaCandidatoForm, LoginForm, RegisterForm, AdminUserForm, ReferenciaForm, ExperienciaForm, RecuperarForm, RestablecerForm
 from utils import formatear_fecha, calcular_match
 from datetime import datetime
 from urllib.parse import urlparse
 from uuid import uuid4
+import hashlib
 import logging
 import os
+import secrets
 from functools import wraps
 
 app = Flask(__name__)
 app.config.from_object(Config)
+
+# Detrás de nginx/traefik: toma IP y esquema reales de X-Forwarded-*.
+if Config.TRUST_PROXY_HOPS > 0:
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=Config.TRUST_PROXY_HOPS,
+        x_proto=Config.TRUST_PROXY_HOPS,
+        x_host=Config.TRUST_PROXY_HOPS,
+    )
+
+mail = Mail(app)
 logger = logging.getLogger(__name__)
 
 
@@ -237,6 +252,115 @@ def registro():
 
     return render_template('registro.html', form=form, next_url=siguiente,
                            vacante_origen=vacante_origen)
+
+
+def _hash_token(token):
+    """Hash SHA-256 del token: en la base nunca se guarda el valor en claro."""
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
+def _enviar_enlace_recuperacion(usuario):
+    """Crea el token y envía el correo. Silencioso si se pidió hace muy poco."""
+    espera = Config.PASSWORD_RESET_ESPERA_MINUTOS * 60
+    segundos = PasswordReset.segundos_desde_ultimo(usuario.id_usuario)
+
+    if segundos is not None and segundos < espera:
+        logger.info('Recuperación omitida por frecuencia: usuario %s', usuario.id_usuario)
+        return
+
+    ip = request.remote_addr
+    if ip and PasswordReset.solicitudes_por_ip(
+        ip, Config.PASSWORD_RESET_VENTANA_IP_MINUTOS
+    ) >= Config.PASSWORD_RESET_MAX_POR_IP:
+        logger.warning('Recuperación omitida por límite de IP: %s', ip)
+        return
+
+    token = secrets.token_urlsafe(32)
+    PasswordReset.crear(
+        usuario.id_usuario, _hash_token(token), ip,
+        Config.PASSWORD_RESET_MINUTOS,
+    )
+
+    base = Config.APP_BASE_URL or request.url_root.rstrip('/')
+    enlace = f'{base}{url_for("restablecer_password", token=token)}'
+    minutos = Config.PASSWORD_RESET_MINUTOS
+
+    mensaje = Message(
+        'Restablece tu contraseña — Sistema de Reclutamiento GF',
+        recipients=[usuario.email],
+    )
+    mensaje.body = (
+        f'Hola {usuario.nombre_usuario},\n\n'
+        'Recibimos una solicitud para restablecer la contraseña de tu cuenta en el\n'
+        'Sistema de Reclutamiento GF.\n\n'
+        f'Abre este enlace para crear una nueva contraseña (caduca en {minutos} minutos\n'
+        'y solo puede usarse una vez):\n\n'
+        f'{enlace}\n\n'
+        'Si no solicitaste este cambio, ignora este mensaje: tu contraseña actual\n'
+        'sigue funcionando.\n\n'
+        'Guaranda Figueroa Repuestos Automotrices\n'
+    )
+    mensaje.html = render_template(
+        'emails/recuperar_password.html',
+        usuario=usuario, enlace=enlace, minutos=minutos,
+    )
+
+    try:
+        mail.send(mensaje)
+    except Exception:
+        logger.exception('No se pudo enviar el correo de recuperación a %s', usuario.email)
+
+
+@app.route('/recuperar', methods=['GET', 'POST'])
+def recuperar_password():
+    """Solicitud del enlace de recuperación (respuesta siempre idéntica)."""
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+
+    form = RecuperarForm()
+    enviado = False
+
+    if form.validate_on_submit():
+        enviado = True
+        email = form.email.data.strip()
+        usuario = Usuario.get_by_email(email) or Usuario.get_by_email(email.lower())
+        if usuario:
+            _enviar_enlace_recuperacion(usuario)
+
+    return render_template('recuperar.html', form=form, enviado=enviado)
+
+
+@app.route('/restablecer/<token>', methods=['GET', 'POST'])
+def restablecer_password(token):
+    """Nueva contraseña a partir del enlace enviado por correo."""
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+
+    reset = PasswordReset.vigente(_hash_token(token))
+    if not reset:
+        flash('El enlace no es válido o ya expiró. Solicita uno nuevo.', 'warning')
+        return redirect(url_for('recuperar_password'))
+
+    form = RestablecerForm()
+
+    if form.validate_on_submit():
+        usuario = Usuario.get_by_id(reset.id_usuario)
+        if not usuario:
+            flash('La cuenta ya no está disponible.', 'error')
+            return redirect(url_for('recuperar_password'))
+
+        usuario.set_password(form.password.data)
+        usuario.save()
+        PasswordReset.marcar_usado(reset.id_reset)
+
+        session.clear()
+        login_user(usuario)
+
+        flash('Contraseña actualizada. Bienvenido de nuevo.', 'success')
+        return redirect(url_for('index'))
+
+    return render_template('restablecer.html', form=form, token=token)
+
 
 @app.route('/logout')
 @login_required

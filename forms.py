@@ -62,6 +62,26 @@ class AdminUserForm(RegisterForm):
     acepto_datos = BooleanField('Acepto la política de tratamiento de datos personales')
 
 
+class RecuperarForm(FlaskForm):
+    """Solicitud de enlace de recuperación de contraseña"""
+    email = EmailField('Correo Electrónico', validators=[
+        DataRequired(message='El email es obligatorio'),
+        Email(message='Email inválido')
+    ])
+
+
+class RestablecerForm(FlaskForm):
+    """Nueva contraseña a partir de un enlace de recuperación"""
+    password = PasswordField('Nueva contraseña', validators=[
+        DataRequired(message='La contraseña es obligatoria'),
+        Length(min=8, message='La contraseña debe tener al menos 8 caracteres')
+    ])
+    password_confirm = PasswordField('Confirmar contraseña', validators=[
+        DataRequired(message='Debe confirmar la contraseña'),
+        EqualTo('password', message='Las contraseñas no coinciden')
+    ])
+
+
 class CargoForm(FlaskForm):
     nombre = StringField('Nombre de la Vacante', validators=[
         DataRequired(message='El nombre es obligatorio'),
