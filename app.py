@@ -1,5 +1,5 @@
 from flask import (Flask, render_template, request, redirect, url_for, flash,
-                   jsonify, abort, send_from_directory)
+                   jsonify, abort, send_from_directory, session)
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
@@ -155,23 +155,34 @@ def login():
                 
                 if password_check:
                     login_user(usuario, remember=True)
-                    
-                    siguiente = request.args.get('next')
 
-                    if is_safe_url(siguiente):
-                        return redirect(siguiente)
-                    
+                    destino = _destino_seguro()
+
+                    # Candidato sin perfil: primero lo completa y luego sigue
+                    # al destino elegido (p. ej. la vacante de origen).
+                    if usuario.rol_nombre == 'candidato' and not _tiene_perfil_candidato(usuario.email):
+                        if destino:
+                            return redirect(url_for('completar_perfil_candidato', next=destino))
+                        return redirect(url_for('completar_perfil_candidato'))
+
+                    if destino:
+                        return redirect(destino)
+
                     flash(f'¡Bienvenido {usuario.nombre_usuario}!', 'success')
                     return redirect(url_for('index'))
 
         except Exception as e:
             logger.exception('Error inesperado en la vista')
             flash(f'Error en el sistema: {str(e)}', 'error')
-            return render_template('login.html', form=form)
-        
-        flash('Usuario/email o contraseña incorrectos', 'error')
-    
-    return render_template('login.html', form=form)
+            return render_template('login.html', form=form,
+                                   next_url=_destino_seguro(),
+                                   vacante_origen=_vacante_desde_next(_destino_seguro()))
+
+        form.password.errors.append('Usuario/email o contraseña incorrectos')
+
+    return render_template('login.html', form=form,
+                           next_url=_destino_seguro(),
+                           vacante_origen=_vacante_desde_next(_destino_seguro()))
 
 @app.route('/registro', methods=['GET', 'POST'])
 def registro():
@@ -180,13 +191,9 @@ def registro():
     
     form = RegisterForm()
     siguiente = _destino_seguro()
+    vacante_origen = _vacante_desde_next(siguiente)
 
     if form.validate_on_submit():
-        # Validación adicional: verificar que las contraseñas coincidan
-        if form.password.data != form.password_confirm.data:
-            flash('Las contraseñas no coinciden. Por favor verifica e intenta nuevamente.', 'error')
-            return render_template('registro.html', form=form, next_url=siguiente)
-        
         try:
             # 🔒 SEGURIDAD: el registro público crea SIEMPRE Candidatos (rol 4).
             # RegisterForm ya no tiene campo "rol", así que cualquier valor
@@ -216,20 +223,20 @@ def registro():
             )
             usuario.set_password(form.password.data)
             usuario.save()
-            
-            flash('¡Cuenta creada exitosamente! Por favor inicia sesión', 'success')
+
+            # Sesión nueva (evita fijación de sesión) e inicio automático.
+            session.clear()
+            login_user(usuario)
+
+            flash('¡Cuenta creada! Completa tu perfil para postularte.', 'success')
             if siguiente:
-                return redirect(url_for('login', next=siguiente))
-            return redirect(url_for('login'))
+                return redirect(url_for('completar_perfil_candidato', next=siguiente))
+            return redirect(url_for('completar_perfil_candidato'))
         except Exception as e:
             flash(f'Error al crear la cuenta: {str(e)}', 'error')
-    else:
-        # Si el formulario no se validó, mostrar errores específicos
-        for field_name, field_errors in form.errors.items():
-            for error in field_errors:
-                flash(f'Error en {field_name}: {error}', 'error')
 
-    return render_template('registro.html', form=form, next_url=siguiente)
+    return render_template('registro.html', form=form, next_url=siguiente,
+                           vacante_origen=vacante_origen)
 
 @app.route('/logout')
 @login_required
@@ -311,6 +318,34 @@ def _destino_seguro():
     """Devuelve el `next` recibido solo si es una ruta interna válida."""
     destino = request.values.get('next')
     return destino if is_safe_url(destino) else None
+
+
+def _vacante_desde_next(destino):
+    """Nombre de la vacante de origen si el `next` apunta a su detalle público."""
+    if not destino:
+        return None
+
+    partes = destino.split('?', 1)[0].strip('/').split('/')
+    if len(partes) != 2 or partes[0] != 'vacantes' or not partes[1].isdigit():
+        return None
+
+    try:
+        cargo = _vacante_publica(int(partes[1]))
+    except Exception:
+        logger.exception('No se pudo resolver la vacante de origen del registro')
+        return None
+
+    if not cargo or cargo['estado'] != 'Activo':
+        return None
+    return cargo['nombre']
+
+
+def _tiene_perfil_candidato(email):
+    """True si el candidato ya registró su perfil (fila en candidatos)."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT 1 FROM candidatos WHERE email = %s LIMIT 1', (email,))
+        return cursor.fetchone() is not None
 
 
 def _vacante_publica(id_cargo):
@@ -492,7 +527,7 @@ def completar_perfil_candidato():
                 siguiente = _destino_seguro()
                 if siguiente:
                     return redirect(siguiente)
-                return redirect(url_for('index'))
+                return redirect(url_for('vacantes_publicas'))
                 
             except Exception as e:
                 flash(f'Error al guardar: {str(e)}', 'error')

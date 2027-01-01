@@ -103,25 +103,6 @@
             flex: 0 0 auto;
         }
 
-        .brand-text {
-            display: flex;
-            flex-direction: column;
-            line-height: 1.2;
-        }
-
-        .brand-name {
-            font-size: 0.875rem;
-            font-weight: 800;
-            letter-spacing: 0.08em;
-        }
-
-        .brand-sub {
-            font-size: 0.875rem;
-            font-weight: 600;
-            letter-spacing: 0.1em;
-            color: rgba(12, 17, 51, 0.72);
-        }
-
         /* ---------- Titular ---------- */
         .headline {
             margin: 0 0 clamp(1.25rem, 2.5vh, 1.75rem);
@@ -413,12 +394,8 @@
     <section class="landing-panel">
         <div class="landing-content">
             <header class="brand">
-                <img class="brand-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}"
-                     alt="" width="48" height="38">
-                <div class="brand-text">
-                    <span class="brand-name">GUARANDA FIGUEROA</span>
-                    <span class="brand-sub">REPUESTOS AUTOMOTRICES</span>
-                </div>
+                <img class="brand-logo" src="{{ url_for('static', filename='Img/logo-gf-azul.png') }}"
+                     alt="Guaranda Figueroa Repuestos Automotrices" width="135" height="38">
             </header>
 
             <h1 class="headline">

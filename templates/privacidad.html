@@ -67,25 +67,6 @@
             width: auto;
         }
 
-        .topbar-brand {
-            display: flex;
-            flex-direction: column;
-            line-height: 1.2;
-        }
-
-        .topbar-name {
-            font-size: 0.875rem;
-            font-weight: 800;
-            letter-spacing: 0.08em;
-        }
-
-        .topbar-sub {
-            font-size: 0.875rem;
-            font-weight: 600;
-            letter-spacing: 0.1em;
-            color: rgba(12, 17, 51, 0.72);
-        }
-
         .topbar-link {
             display: inline-flex;
             align-items: center;
@@ -190,11 +171,8 @@
 </head>
 <body>
 <header class="topbar">
-    <img class="topbar-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}" alt="" width="43" height="34">
-    <div class="topbar-brand">
-        <span class="topbar-name">GUARANDA FIGUEROA</span>
-        <span class="topbar-sub">REPUESTOS AUTOMOTRICES</span>
-    </div>
+    <img class="topbar-logo" src="{{ url_for('static', filename='Img/logo-gf-azul.png') }}"
+         alt="Guaranda Figueroa Repuestos Automotrices" width="120" height="34">
     <a class="topbar-link" href="{{ url_for('index') }}">
         <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio
     </a>

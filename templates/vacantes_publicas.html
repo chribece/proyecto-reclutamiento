@@ -70,25 +70,6 @@
             flex: 0 0 auto;
         }
 
-        .topbar-brand {
-            display: flex;
-            flex-direction: column;
-            line-height: 1.2;
-        }
-
-        .topbar-name {
-            font-size: 0.875rem;
-            font-weight: 800;
-            letter-spacing: 0.08em;
-        }
-
-        .topbar-sub {
-            font-size: 0.875rem;
-            font-weight: 600;
-            letter-spacing: 0.1em;
-            color: rgba(12, 17, 51, 0.72);
-        }
-
         .topbar-actions {
             display: flex;
             align-items: center;
@@ -383,23 +364,7 @@
             }
 
             .topbar-logo {
-                height: 26px;
-            }
-
-            .topbar-brand {
-                min-width: 0;
-            }
-
-            .topbar-name {
-                font-size: 0.75rem;
-                letter-spacing: 0.06em;
-                white-space: nowrap;
-            }
-
-            .topbar-sub {
-                font-size: 0.6875rem;
-                letter-spacing: 0.06em;
-                white-space: nowrap;
+                height: 28px;
             }
 
             .topbar-actions {
@@ -432,11 +397,8 @@
 </head>
 <body>
 <header class="topbar">
-    <img class="topbar-logo" src="{{ url_for('static', filename='Img/logo-GF.png') }}" alt="" width="43" height="34">
-    <div class="topbar-brand">
-        <span class="topbar-name">GUARANDA FIGUEROA</span>
-        <span class="topbar-sub">REPUESTOS AUTOMOTRICES</span>
-    </div>
+    <img class="topbar-logo" src="{{ url_for('static', filename='Img/logo-gf-azul.png') }}"
+         alt="Guaranda Figueroa Repuestos Automotrices" width="120" height="34">
     <div class="topbar-actions">
         <a class="link-plain" href="{{ url_for('login') }}">
             <i class="fas fa-sign-in-alt" aria-hidden="true"></i> Ingresar

@@ -29,24 +29,28 @@ class RegisterForm(FlaskForm):
     ])
     password = PasswordField('Contraseña', validators=[
         DataRequired(message='La contraseña es obligatoria'),
-        Length(min=6, message='La contraseña debe tener al menos 6 caracteres')
+        Length(min=8, message='La contraseña debe tener al menos 8 caracteres')
     ])
     password_confirm = PasswordField('Confirmar Contraseña', validators=[
         DataRequired(message='Debe confirmar la contraseña'),
         EqualTo('password', message='Las contraseñas no coinciden')
     ])
+    acepto_datos = BooleanField('Acepto la política de tratamiento de datos personales', validators=[
+        DataRequired(message='Debes aceptar la política de tratamiento de datos personales')
+    ])
 
     def validate_email(self, field):
         from models import Usuario
         if Usuario.get_by_email(field.data):
-            raise ValidationError('El email ya está registrado')
+            raise ValidationError('Este correo ya tiene una cuenta.')
 
 
 class AdminUserForm(RegisterForm):
     """Alta de usuarios desde el panel de administración: permite elegir rol.
 
     El registro público (RegisterForm) NO expone el rol: la ruta /registro
-    fuerza siempre Candidato en el backend.
+    fuerza siempre Candidato en el backend. La casilla de consentimiento de
+    datos se redefine sin validadores porque esta plantilla no la muestra.
     """
     rol = SelectField('Rol', coerce=int, choices=[
         (1, 'Administrador'),
@@ -54,6 +58,8 @@ class AdminUserForm(RegisterForm):
         (3, 'Gerente RRHH'),
         (4, 'Candidato')
     ], default=4, validators=[DataRequired()])
+
+    acepto_datos = BooleanField('Acepto la política de tratamiento de datos personales')
 
 
 class CargoForm(FlaskForm):

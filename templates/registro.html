@@ -1,249 +1,869 @@
-{% extends 'base.html' %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crear Cuenta | Sistema de Reclutamiento GF</title>
+    <meta name="description" content="Crea tu perfil de candidato en el Sistema de Reclutamiento de Guaranda Figueroa Repuestos Automotrices.">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,600;0,700;0,800;1,800&display=swap">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='Img/logo-GF.ico') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='Img/logo-GF.png') }}">
+    <style>
+        /* ---------- Identidad corporativa GF ---------- */
+        :root {
+            --gf-orange: #f79710;
+            --gf-orange-hover: #f87f11;
+            --gf-navy: #0c1133;
+            --gf-gray: #d6d5d5;
+            --gf-white: #ffffff;
+            --gf-error: #d92d20;
+        }
 
-{% block title %}Registro - Sistema de Reclutamiento{% endblock %}
+        @font-face {
+            font-family: 'CORNERO';
+            src: url('/static/fonts/Cornero.otf') format('opentype');
+            font-weight: 800;
+            font-style: italic;
+            font-display: swap;
+        }
 
-{% block content %}
-<div class="auth-container">
-    <div class="auth-card">
-        <div class="auth-header">
-            <i class="fas fa-user-plus"></i>
-            <h1>Crear Cuenta</h1>
-            <p>Únete a nuestro sistema de reclutamiento</p>
+        h1, h2, h3, .brand-title {
+            font-family: 'CORNERO', 'Archivo', sans-serif;
+            font-style: italic;
+            font-weight: 800;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Archivo SemiExpanded', 'Archivo', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+            color: var(--gf-navy);
+            background: var(--gf-white);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        a:focus-visible,
+        button:focus-visible,
+        input:focus-visible {
+            outline: 3px solid var(--gf-navy);
+            outline-offset: 2px;
+        }
+
+        /* ---------- Layout split-screen 50/50 ---------- */
+        .auth {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            min-height: 100vh;
+        }
+
+        /* ---------- Panel visual (izquierda) ---------- */
+        .auth-visual {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 2rem;
+            padding: clamp(1.75rem, 3vw, 2.75rem);
+            color: var(--gf-white);
+            background-color: var(--gf-navy);
+            background-image:
+                linear-gradient(to top, rgba(12, 17, 51, 0.96) 0%, rgba(12, 17, 51, 0.72) 55%, rgba(12, 17, 51, 0.55) 100%),
+                linear-gradient(to right, rgba(12, 17, 51, 0.55) 0%, rgba(12, 17, 51, 0) 55%),
+                url("{{ url_for('static', filename='Img/hero-reclutamiento.jpeg') }}");
+            background-size: cover, cover, cover;
+            background-position: center center, center center, center 30%;
+            background-repeat: no-repeat, no-repeat, no-repeat;
+        }
+
+        .visual-top {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .visual-logo {
+            display: block;
+            width: 220px;
+            height: auto;
+            flex: 0 0 auto;
+        }
+
+        .visual-bottom {
+            max-width: 30rem;
+        }
+
+        .visual-title {
+            margin: 0 0 0.9rem;
+            font-size: clamp(1.9rem, 3vw, 2.9rem);
+            font-weight: 800;
+            line-height: 1.1;
+            letter-spacing: -0.01em;
+        }
+
+        .visual-title span {
+            display: block;
+        }
+
+        .visual-title .visual-title-alt {
+            color: var(--gf-orange);
+        }
+
+        .visual-sub {
+            margin: 0;
+            font-size: clamp(0.9rem, 1vw, 1rem);
+            line-height: 1.65;
+            color: rgba(255, 255, 255, 0.84);
+        }
+
+        /* ---------- Panel del formulario (derecha) ---------- */
+        .auth-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(214, 213, 213, 0.22);
+            min-width: 0;
+            padding: clamp(1.5rem, 4vw, 3rem);
+        }
+
+        .mobile-brand {
+            display: none;
+        }
+
+        .auth-box {
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .auth-card {
+            background: var(--gf-white);
+            border: 1px solid var(--gf-gray);
+            border-radius: 16px;
+            box-shadow: 0 18px 45px rgba(12, 17, 51, 0.10);
+            padding: 2.25rem 2.5rem;
+        }
+
+        .card-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 3rem;
+            height: 3rem;
+            margin: 0 auto 0.9rem;
+            border-radius: 50%;
+            background: rgba(247, 151, 16, 0.14);
+            color: var(--gf-orange);
+            font-size: 1.35rem;
+        }
+
+        .card-title {
+            margin: 0 0 0.35rem;
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--gf-navy);
+            text-align: center;
+        }
+
+        .card-sub {
+            margin: 0 0 1.5rem;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: rgba(12, 17, 51, 0.72);
+            text-align: center;
+        }
+
+        /* ---------- Mensajes flash ---------- */
+        .flashes {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            margin-bottom: 1.1rem;
+        }
+
+        .flash {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+            padding: 0.65rem 0.8rem;
+            border-radius: 10px;
+            border: 1px solid var(--gf-gray);
+            border-left-width: 3px;
+            font-size: 0.8rem;
+            line-height: 1.45;
+            color: var(--gf-navy);
+        }
+
+        .flash i {
+            margin-top: 0.15rem;
+            flex: 0 0 auto;
+        }
+
+        .flash-error {
+            background: rgba(12, 17, 51, 0.05);
+            border-left-color: var(--gf-navy);
+        }
+
+        .flash-error i {
+            color: var(--gf-navy);
+        }
+
+        .flash-success {
+            background: rgba(247, 151, 16, 0.10);
+            border-left-color: var(--gf-orange);
+        }
+
+        .flash-success i {
+            color: var(--gf-orange);
+        }
+
+        .flash-warning {
+            background: rgba(248, 127, 17, 0.10);
+            border-left-color: var(--gf-orange-hover);
+        }
+
+        .flash-warning i {
+            color: var(--gf-orange-hover);
+        }
+
+        .flash-info,
+        .flash-message {
+            background: rgba(214, 213, 213, 0.28);
+            border-left-color: var(--gf-gray);
+        }
+
+        .flash-info i,
+        .flash-message i {
+            color: var(--gf-navy);
+        }
+
+        /* ---------- Vacante de origen ---------- */
+        .origen {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.6rem;
+            margin-bottom: 1.25rem;
+            padding: 0.7rem 0.85rem;
+            border-radius: 10px;
+            background: rgba(247, 151, 16, 0.10);
+            border: 1px solid rgba(247, 151, 16, 0.38);
+        }
+
+        .origen > i {
+            margin-top: 0.2rem;
+            flex: 0 0 auto;
+            color: var(--gf-orange-hover);
+            font-size: 0.9rem;
+        }
+
+        .origen-body {
+            display: flex;
+            flex-direction: column;
+            gap: 0.1rem;
+            min-width: 0;
+        }
+
+        .origen-v {
+            font-size: 0.86rem;
+            font-weight: 800;
+            line-height: 1.35;
+            color: var(--gf-navy);
+            overflow-wrap: anywhere;
+        }
+
+        .origen-n {
+            font-size: 0.74rem;
+            line-height: 1.4;
+            color: rgba(12, 17, 51, 0.72);
+        }
+
+        /* ---------- Campos ---------- */
+        .field {
+            margin-bottom: 1.1rem;
+        }
+
+        .field-label {
+            display: block;
+            margin-bottom: 0.4rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--gf-navy);
+        }
+
+        .field-control {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .field-icon {
+            position: absolute;
+            left: 0.95rem;
+            color: rgba(12, 17, 51, 0.5);
+            font-size: 0.88rem;
+            pointer-events: none;
+        }
+
+        .field-input {
+            width: 100%;
+            padding: 0.8rem 0.95rem 0.8rem 2.6rem;
+            border: 1.5px solid var(--gf-gray);
+            border-radius: 10px;
+            background: var(--gf-white);
+            color: var(--gf-navy);
+            font-size: 0.9rem;
+            font-family: inherit;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .field-input::placeholder {
+            color: rgba(12, 17, 51, 0.5);
+        }
+
+        .field-input:focus {
+            outline: none;
+            border-color: var(--gf-orange);
+            box-shadow: 0 0 0 3px rgba(247, 151, 16, 0.18);
+        }
+
+        .field-input--action {
+            padding-right: 2.9rem;
+        }
+
+        .field-action {
+            position: absolute;
+            right: 0.4rem;
+            top: 50%;
+            transform: translateY(-50%);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.1rem;
+            height: 2.1rem;
+            padding: 0;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: rgba(12, 17, 51, 0.72);
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+
+        .field-action:hover {
+            background: rgba(12, 17, 51, 0.06);
+            color: var(--gf-navy);
+        }
+
+        .field-control.is-invalid .field-input {
+            border-color: var(--gf-error);
+            border-width: 2px;
+        }
+
+        .field-control.is-invalid .field-icon {
+            color: var(--gf-error);
+        }
+
+        .field-hint {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.35rem;
+            margin: 0.4rem 0 0;
+            font-size: 0.74rem;
+            line-height: 1.45;
+            color: rgba(12, 17, 51, 0.72);
+        }
+
+        .field-hint i {
+            margin-top: 0.15rem;
+            flex: 0 0 auto;
+            color: var(--gf-orange-hover);
+        }
+
+        .field-error {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.35rem;
+            margin: 0.4rem 0 0;
+            font-size: 0.78rem;
+            font-weight: 700;
+            line-height: 1.4;
+            color: var(--gf-error);
+        }
+
+        .field-error[hidden] {
+            display: none;
+        }
+
+        .field-error a {
+            color: var(--gf-error);
+            font-weight: 800;
+            text-decoration: underline;
+        }
+
+        .field-error i {
+            margin-top: 0.12rem;
+            flex: 0 0 auto;
+            color: var(--gf-error);
+        }
+
+        /* ---------- Casilla de consentimiento ---------- */
+        .field-check {
+            margin: 1.15rem 0 1.25rem;
+        }
+
+        .check-label {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.55rem;
+            cursor: pointer;
+        }
+
+        .check-input {
+            flex: 0 0 auto;
+            width: 1.05rem;
+            height: 1.05rem;
+            margin: 0.1rem 0 0;
+            accent-color: var(--gf-orange);
+            cursor: pointer;
+        }
+
+        .field-check.is-invalid .check-input {
+            outline: 2px solid var(--gf-error);
+            outline-offset: 1px;
+        }
+
+        .check-text {
+            font-size: 0.79rem;
+            line-height: 1.5;
+            color: rgba(12, 17, 51, 0.8);
+        }
+
+        .check-link {
+            color: var(--gf-navy);
+            font-weight: 700;
+            text-decoration: underline;
+        }
+
+        .check-link:hover {
+            color: var(--gf-orange-hover);
+        }
+
+        /* ---------- Botón ---------- */
+        .btn-submit {
+            width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            padding: 0.9rem 1.25rem;
+            border: 0;
+            border-radius: 10px;
+            background: var(--gf-orange);
+            color: var(--gf-navy);
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-submit:hover:not(:disabled) {
+            background: var(--gf-orange-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 10px 22px rgba(248, 127, 17, 0.32);
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.8;
+            cursor: progress;
+        }
+
+        /* ---------- Pie de tarjeta ---------- */
+        .card-footer {
+            margin: 1.35rem 0 0;
+            text-align: center;
+            font-size: 0.85rem;
+            color: rgba(12, 17, 51, 0.72);
+        }
+
+        .card-footer a {
+            color: var(--gf-navy);
+            font-weight: 800;
+            text-decoration: underline;
+        }
+
+        .card-footer a:hover {
+            color: var(--gf-orange-hover);
+        }
+
+        /* ---------- Enlaces bajo la tarjeta ---------- */
+        .auth-links {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.6rem;
+            margin-top: 1.35rem;
+            text-align: center;
+            font-size: 0.875rem;
+        }
+
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--gf-navy);
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .back-link:hover {
+            color: var(--gf-orange-hover);
+        }
+
+        .support {
+            margin: 0;
+            color: var(--gf-navy);
+            overflow-wrap: anywhere;
+        }
+
+        .support a {
+            color: var(--gf-navy);
+        }
+
+        .support a:hover {
+            color: var(--gf-orange-hover);
+        }
+
+        /* ---------- Móvil: sin foto, formulario arriba ---------- */
+        @media (max-width: 900px) {
+            .auth {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .auth-visual {
+                display: none;
+            }
+
+            .auth-panel {
+                align-items: stretch;
+                justify-content: flex-start;
+                padding: 0 0 2.5rem;
+            }
+
+            .mobile-brand {
+                display: flex;
+                align-items: center;
+                width: 100%;
+                padding: 0.85rem 1.1rem;
+                background: var(--gf-white);
+                border-bottom: 1px solid var(--gf-gray);
+            }
+
+            .mobile-brand img {
+                display: block;
+                width: 160px;
+                height: auto;
+            }
+
+            .card-icon {
+                display: none;
+            }
+
+            .auth-box {
+                margin: 0 auto;
+                padding: 1.35rem 1.1rem 0;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .auth-card {
+                padding: 1.5rem 1.05rem;
+            }
+
+            .card-title {
+                font-size: 1.3rem;
+            }
+
+            .auth-links {
+                font-size: 0.82rem;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-submit,
+            .field-action,
+            .field-input {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body>
+<main class="auth">
+    <section class="auth-visual" aria-label="Guaranda Figueroa Repuestos Automotrices">
+        <div class="visual-top">
+            <img class="visual-logo" src="{{ url_for('static', filename='Img/logo-gf-blanco.png') }}"
+                 alt="Guaranda Figueroa Repuestos Automotrices" width="220" height="62">
         </div>
 
-        <form method="POST" class="auth-form" novalidate>
-            {{ form.hidden_tag() }}
-            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-
-            <div class="form-group">
-                {{ form.email.label(class="form-label") }}
-                {% if form.email.errors %}
-                    {{ form.email(class="form-control is-invalid", type="email") }}
-                    <div class="invalid-feedback">
-                        {% for error in form.email.errors %}
-                            <i class="fas fa-times-circle"></i> {{ error }}
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    {{ form.email(class="form-control", placeholder="tu@email.com", type="email") }}
-                {% endif %}
-            </div>
-
-            <div class="form-group">
-                {{ form.password.label(class="form-label") }}
-                {% if form.password.errors %}
-                    {{ form.password(class="form-control is-invalid", type="password") }}
-                    <div class="invalid-feedback">
-                        {% for error in form.password.errors %}
-                            <i class="fas fa-times-circle"></i> {{ error }}
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    {{ form.password(class="form-control", placeholder="Contraseña segura", type="password") }}
-                {% endif %}
-            </div>
-
-            <div class="form-group">
-                {{ form.password_confirm.label(class="form-label") }}
-                {% if form.password_confirm.errors %}
-                    {{ form.password_confirm(class="form-control is-invalid", type="password") }}
-                    <div class="invalid-feedback">
-                        {% for error in form.password_confirm.errors %}
-                            <i class="fas fa-times-circle"></i> {{ error }}
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    {{ form.password_confirm(class="form-control", placeholder="Confirma contraseña", type="password") }}
-                {% endif %}
-            </div>
-
-            <button type="submit" class="btn-primary btn-block">
-                <i class="fas fa-user-plus"></i> Registrarse
-            </button>
-        </form>
-
-        <div class="auth-divider">o</div>
-
-        <div class="auth-footer">
-            <p>¿Ya tienes cuenta? <a href="{{ url_for('login', next=next_url) }}">Inicia sesión aquí</a></p>
+        <div class="visual-bottom">
+            <h1 class="visual-title">
+                <span>Crea tu perfil</span>
+                <span class="visual-title-alt">y trabaja con nosotros</span>
+            </h1>
+            <p class="visual-sub">
+                Con tu cuenta puedes postularte y seguir tu proceso.
+            </p>
         </div>
-    </div>
-</div>
+    </section>
 
-<style>
-.auth-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: calc(100vh - 200px);
-    padding: 2rem 1rem;
-    background: var(--gf-gray);
-}
+    <section class="auth-panel" aria-labelledby="register-title">
+        <div class="mobile-brand">
+            <img src="{{ url_for('static', filename='Img/logo-gf-azul.png') }}"
+                 alt="Guaranda Figueroa Repuestos Automotrices" width="160" height="45">
+        </div>
 
-.auth-card {
-    background: white;
-    border-radius: 10px;
-    box-shadow: 0 10px 40px rgba(12, 17, 51, 0.15);
-    width: 100%;
-    max-width: 450px;
-    padding: 2rem;
-    animation: slideUp 0.5s ease-out;
-}
+        <div class="auth-box">
+            <div class="auth-card">
+                <span class="card-icon" aria-hidden="true">
+                    <i class="fas fa-user-plus"></i>
+                </span>
+                <h2 class="card-title" id="register-title">Crear Cuenta</h2>
+                <p class="card-sub">Es el primer paso para postularte</p>
 
-@keyframes slideUp {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                    <div class="flashes">
+                        {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}" role="alert">
+                            <i class="fas {% if category == 'success' %}fa-check-circle{% elif category == 'error' %}fa-exclamation-circle{% elif category == 'warning' %}fa-exclamation-triangle{% else %}fa-info-circle{% endif %}" aria-hidden="true"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                {% endwith %}
 
-.auth-header {
-    text-align: center;
-    margin-bottom: 2rem;
-}
+                {% if vacante_origen %}
+                <div class="origen" role="note">
+                    <i class="fas fa-briefcase" aria-hidden="true"></i>
+                    <div class="origen-body">
+                        <span class="origen-v">Te estás postulando a: {{ vacante_origen }}</span>
+                        <span class="origen-n">Al terminar volverás a esta vacante.</span>
+                    </div>
+                </div>
+                {% endif %}
 
-.auth-header i {
-    font-size: 2.5rem;
-    color: var(--gf-orange);
-    margin-bottom: 0.5rem;
-}
+                <form method="POST" class="auth-form" id="register-form" novalidate>
+                    {{ form.hidden_tag() }}
+                    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 
-.auth-header h1 {
-    margin: 0.5rem 0;
-    color: var(--gf-navy);
-    font-size: 1.8rem;
-}
+                    <div class="field">
+                        <label class="field-label" for="email">Correo Electrónico</label>
+                        <div class="field-control{% if form.email.errors %} is-invalid{% endif %}">
+                            <i class="fas fa-envelope field-icon" aria-hidden="true"></i>
+                            {{ form.email(class="field-input", id="email", type="email",
+                                          placeholder="tu@email.com",
+                                          autocomplete="email",
+                                          aria_required="true",
+                                          aria_invalid="true" if form.email.errors else "false",
+                                          aria_describedby="email-error" if form.email.errors else False) }}
+                        </div>
+                        {% if form.email.errors %}
+                        <p class="field-error" id="email-error" role="alert">
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>
+                                {{ form.email.errors[0] }}
+                                {% if form.email.errors[0] == 'Este correo ya tiene una cuenta.' %}
+                                <a href="{{ url_for('login', next=next_url) }}">Inicia sesión</a>
+                                {% endif %}
+                            </span>
+                        </p>
+                        {% endif %}
+                    </div>
 
-.auth-header p {
-    color: rgba(12, 17, 51, 0.72);
-    font-size: 0.9rem;
-    margin: 0;
-}
+                    <div class="field">
+                        <label class="field-label" for="password">Contraseña</label>
+                        <div class="field-control{% if form.password.errors %} is-invalid{% endif %}">
+                            <i class="fas fa-lock field-icon" aria-hidden="true"></i>
+                            {{ form.password(class="field-input field-input--action", id="password",
+                                             placeholder="Contraseña segura",
+                                             autocomplete="new-password",
+                                             aria_required="true",
+                                             aria_invalid="true" if form.password.errors else "false",
+                                             aria_describedby=("password-hint password-error" if form.password.errors else "password-hint")) }}
+                            <button type="button" class="field-action" id="toggle-password"
+                                    aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="password">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <p class="field-hint" id="password-hint">
+                            <i class="fas fa-circle-info" aria-hidden="true"></i>
+                            <span>Mínimo 8 caracteres.</span>
+                        </p>
+                        {% if form.password.errors %}
+                        <p class="field-error" id="password-error" role="alert">
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ form.password.errors[0] }}</span>
+                        </p>
+                        {% endif %}
+                    </div>
 
-.auth-form {
-    margin: 1.5rem 0;
-}
+                    <div class="field">
+                        <label class="field-label" for="password_confirm">Confirmar Contraseña</label>
+                        <div class="field-control{% if form.password_confirm.errors %} is-invalid{% endif %}">
+                            <i class="fas fa-lock field-icon" aria-hidden="true"></i>
+                            {{ form.password_confirm(class="field-input field-input--action", id="password_confirm",
+                                                     placeholder="Confirma contraseña",
+                                                     autocomplete="new-password",
+                                                     aria_required="true",
+                                                     aria_invalid="true" if form.password_confirm.errors else "false",
+                                                     aria_describedby="password-confirm-error" if form.password_confirm.errors else False) }}
+                            <button type="button" class="field-action" id="toggle-password-confirm"
+                                    aria-label="Mostrar confirmación de contraseña" aria-pressed="false" aria-controls="password_confirm">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {% if form.password_confirm.errors %}
+                        <p class="field-error" id="password-confirm-error" role="alert">
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ form.password_confirm.errors[0] }}</span>
+                        </p>
+                        {% endif %}
+                        <p class="field-error" id="password-confirm-client" role="alert" hidden>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>Las contraseñas no coinciden.</span>
+                        </p>
+                    </div>
 
-.form-group {
-    margin-bottom: 1.5rem;
-}
+                    <div class="field-check{% if form.acepto_datos.errors %} is-invalid{% endif %}">
+                        <label class="check-label" for="acepto_datos">
+                            {{ form.acepto_datos(class="check-input", id="acepto_datos",
+                                                 aria_required="true",
+                                                 aria_invalid="true" if form.acepto_datos.errors else "false",
+                                                 aria_describedby="acepto-error" if form.acepto_datos.errors else False) }}
+                            <span class="check-text">
+                                Acepto la
+                                <a class="check-link" href="{{ url_for('privacidad') }}" target="_blank" rel="noopener noreferrer">política de tratamiento de datos personales</a>.
+                            </span>
+                        </label>
+                        {% if form.acepto_datos.errors %}
+                        <p class="field-error" id="acepto-error" role="alert">
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ form.acepto_datos.errors[0] }}</span>
+                        </p>
+                        {% endif %}
+                    </div>
 
-.form-label {
-    display: block;
-    margin-bottom: 0.5rem;
-    font-weight: 600;
-    color: var(--gf-navy);
-    font-size: 0.95rem;
-}
+                    <button type="submit" class="btn-submit" id="submit-btn">
+                        <i class="fas fa-user-plus" aria-hidden="true"></i>
+                        <span class="btn-text">Crear cuenta</span>
+                    </button>
+                </form>
 
-.form-control {
-    width: 100%;
-    padding: 0.75rem;
-    border: 2px solid var(--gf-gray);
-    border-radius: 5px;
-    font-size: 0.95rem;
-    transition: all 0.3s ease;
-    box-sizing: border-box;
-}
+                <p class="card-footer">
+                    ¿Ya tienes cuenta? <a href="{{ url_for('login', next=next_url) }}">Inicia sesión aquí</a>
+                </p>
+            </div>
 
-.form-control:focus {
-    outline: none;
-    border-color: var(--gf-orange);
-    box-shadow: 0 0 0 3px rgba(247, 151, 16, 0.1);
-}
+            <div class="auth-links">
+                <a class="back-link" href="{{ url_for('index') }}">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio
+                </a>
+                <p class="support">
+                    Soporte: <a href="mailto:servicioalcliente@repuestosguarandafigueroa.com">servicioalcliente@repuestosguarandafigueroa.com</a>
+                </p>
+            </div>
+        </div>
+    </section>
+</main>
 
-.form-control.is-invalid {
-    border-color: #dc3545;
-}
+<script>
+    (function () {
+        function bindToggle(buttonId, inputId) {
+            var toggle = document.getElementById(buttonId);
+            var input = document.getElementById(inputId);
 
-.invalid-feedback {
-    color: #dc3545;
-    font-size: 0.85rem;
-    margin-top: 0.3rem;
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-}
+            if (!toggle || !input) {
+                return;
+            }
 
-.btn-primary {
-    background: linear-gradient(135deg, var(--gf-orange) 0%, var(--gf-orange-hover) 100%);
-    color: var(--gf-navy);
-    padding: 0.75rem 1.5rem;
-    border: none;
-    border-radius: 5px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
+            toggle.addEventListener('click', function () {
+                var show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+                toggle.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
 
-.btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px rgba(247, 151, 16, 0.3);
-}
+                var icon = toggle.querySelector('i');
+                if (icon) {
+                    icon.className = show ? 'fas fa-eye-slash' : 'fas fa-eye';
+                }
+                input.focus();
+            });
+        }
 
-.btn-block {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-}
+        bindToggle('toggle-password', 'password');
+        bindToggle('toggle-password-confirm', 'password_confirm');
 
-.auth-divider {
-    text-align: center;
-    margin: 1.5rem 0;
-    position: relative;
-    color: rgba(12, 17, 51, 0.55);
-}
+        var form = document.getElementById('register-form');
+        var submit = document.getElementById('submit-btn');
+        var password = document.getElementById('password');
+        var passwordConfirm = document.getElementById('password_confirm');
+        var mismatch = document.getElementById('password-confirm-client');
 
-.auth-divider::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 50%;
-    width: 100%;
-    height: 1px;
-    background: var(--gf-gray);
-}
+        function setMismatch(active) {
+            if (!mismatch || !passwordConfirm) {
+                return;
+            }
+            mismatch.hidden = !active;
+            passwordConfirm.setAttribute('aria-invalid', active ? 'true' : 'false');
+            var control = passwordConfirm.closest('.field-control');
+            if (control) {
+                control.classList.toggle('is-invalid', active);
+            }
+        }
 
-.auth-divider {
-    position: relative;  
-    z-index: 1;
-}
+        if (passwordConfirm && password) {
+            passwordConfirm.addEventListener('input', function () {
+                if (passwordConfirm.value && passwordConfirm.value !== password.value) {
+                    setMismatch(true);
+                } else {
+                    setMismatch(false);
+                }
+            });
+        }
 
-.auth-divider::after {
-    content: attr(data-text);
-}
+        if (form && submit) {
+            form.addEventListener('submit', function (event) {
+                if (password && passwordConfirm && password.value !== passwordConfirm.value) {
+                    event.preventDefault();
+                    setMismatch(true);
+                    passwordConfirm.focus();
+                    return;
+                }
 
-.auth-divider {
-    background: white;
-    padding: 0 1rem;
-}
+                submit.disabled = true;
+                submit.setAttribute('aria-busy', 'true');
+                submit.innerHTML = '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>'
+                    + '<span class="btn-text">Creando cuenta...</span>';
+            });
+        }
 
-.auth-footer {
-    text-align: center;
-    font-size: 0.9rem;
-}
-
-.auth-footer p {
-    margin: 0;
-    color: rgba(12, 17, 51, 0.72);
-}
-
-.auth-footer a {
-    color: var(--gf-navy);
-    text-decoration: none;
-    font-weight: 600;
-    transition: color 0.3s ease;
-}
-
-.auth-footer a:hover {
-    color: var(--gf-orange-hover);
-}
-</style>
-{% endblock %}
+        var firstInvalid = document.querySelector('.field-control.is-invalid .field-input, .check-input[aria-invalid="true"]');
+        if (firstInvalid) {
+            firstInvalid.focus();
+        }
+    })();
+</script>
+</body>
+</html>
