@@ -91,6 +91,9 @@
                 <div>
                     <h4 style="margin: 0;">{{ postulacion.candidato.nombre_completo }}</h4>
                     <p style="margin: 0; color: #666;">{{ postulacion.candidato.email }}</p>
+                    <p style="margin: 0; color: #666;">
+                        <i class="fas fa-phone"></i> {{ telefono or 'Sin teléfono' }}
+                    </p>
                 </div>
             </div>
             <div style="display: flex; flex-direction: column; gap: 0.5rem;">
@@ -116,7 +119,7 @@
                 <i class="fas fa-map-marker-alt"></i> {{ postulacion.cargo.nombre_sucursal or '—' }}
             </p>
             <div style="background: #f5f5f5; padding: 1rem; border-radius: 6px; margin-bottom: 1rem;">
-                <small style="color: #666;">{{ postulacion.cargo.descripcion[:150] }}...</small>
+                <small style="color: #666;">{{ (postulacion.cargo.descripcion or '')[:150] }}...</small>
             </div>
             {% else %}
             <p style="color: #999;">Información no disponible</p>

@@ -29,6 +29,25 @@ const App = {
         this.initFlashMessages();
         this.initConfirmations();
         this.initAutoRefresh();
+        this.initLogout();
+    },
+
+    // El asistente de perfil guarda un borrador por usuario en sessionStorage.
+    // Al cerrar sesión no debe quedar ningún dato personal en el navegador.
+    borrarBorradoresPerfil: function() {
+        try {
+            Object.keys(window.sessionStorage)
+                .filter(clave => clave.indexOf('completar-perfil:') === 0)
+                .forEach(clave => window.sessionStorage.removeItem(clave));
+        } catch (e) {
+            // sessionStorage no disponible (modo privado): nada que borrar
+        }
+    },
+
+    initLogout: function() {
+        document.querySelectorAll('a[href*="logout"]').forEach(enlace => {
+            enlace.addEventListener('click', () => this.borrarBorradoresPerfil());
+        });
     },
     
     initFlashMessages: function() {

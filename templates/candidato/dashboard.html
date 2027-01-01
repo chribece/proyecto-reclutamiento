@@ -23,7 +23,7 @@
                     <i class="fas fa-building"></i> {{ cargo.departamento }}
                 </p>
                 
-                <p class="descripcion">{{ cargo.descripcion[:150] }}...</p>
+                <p class="descripcion">{{ (cargo.descripcion or '')[:150] }}...</p>
                 
                 <div class="cargo-details">
                     <div class="detail">

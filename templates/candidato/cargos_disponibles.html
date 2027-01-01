@@ -27,7 +27,7 @@
                     </span>
                 </div>
                 
-                <p class="cargo-desc">{{ cargo.descripcion }}</p>
+                <p class="cargo-desc">{{ cargo.descripcion or '' }}</p>
                 
                 {% if cargo.salario_minimo %}
                 <div class="salario-info">

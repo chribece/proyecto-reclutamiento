@@ -1,250 +1,1645 @@
-{% extends "base.html" %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Completar perfil | Guaranda Figueroa</title>
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,600;0,700;0,800;1,800&display=swap">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='Img/logo-GF.ico') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='Img/logo-GF.png') }}">
+    <style>
+        /* ---------- Identidad corporativa GF ---------- */
+        :root {
+            --gf-orange: #f79710;
+            --gf-orange-hover: #f87f11;
+            --gf-navy: #0c1133;
+            --gf-gray: #d6d5d5;
+            --gf-white: #ffffff;
+            --gf-error: #b3261e;
+        }
 
-{% block title %}Completar Perfil - Candidato{% endblock %}
+        *, *::before, *::after { box-sizing: border-box; }
 
-{% block content %}
-<div class="fade-in" style="max-width: 1000px; margin: 0 auto;">
-    <div class="card">
-        <div style="padding: 2rem; background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%); color: var(--color-dark); border-radius: 12px 12px 0 0;">
-            <h1 style="margin: 0; font-size: 1.8rem;">
-                <i class="fas fa-user-edit"></i> {% if candidato %}Actualizar Perfil{% else %}Completar Perfil{% endif %}
-            </h1>
-            <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">
-                Proporciona tu información para poder postularte a las vacantes
-            </p>
+        [hidden] { display: none !important; }
+
+        html, body { margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Archivo', 'Archivo SemiExpanded', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+            color: var(--gf-navy);
+            background: #f6f6f7;
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+
+        /* Títulos en Archivo (no CORNERO) para que las tildes se lean bien. */
+        h1, h2, h3 {
+            font-family: 'Archivo', 'Archivo SemiExpanded', sans-serif;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+        }
+
+        a:focus-visible,
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        textarea:focus-visible {
+            outline: 3px solid var(--gf-navy);
+            outline-offset: 2px;
+        }
+
+        /* ---------- Cabecera simple ---------- */
+        .topbar {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 0.75rem clamp(1rem, 4vw, 2rem);
+            background: var(--gf-white);
+            border-bottom: 1px solid var(--gf-gray);
+        }
+
+        .topbar-logo {
+            display: block;
+            height: 30px;
+            width: auto;
+            flex: 0 0 auto;
+        }
+
+        .link-plain {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin-left: auto;
+            padding: 0.45rem 0.7rem;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: var(--gf-navy);
+            text-decoration: none;
+        }
+
+        .link-plain:hover {
+            background: rgba(12, 17, 51, 0.06);
+            border-color: var(--gf-gray);
+        }
+
+        .link-plain i { color: var(--gf-orange); }
+
+        /* ---------- Contenido: una sola columna ---------- */
+        .wrap {
+            width: 100%;
+            max-width: 420px;
+            margin: 0 auto;
+            padding: 1.15rem 1rem 2.5rem;
+        }
+
+        .origen {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.6rem;
+            padding: 0.75rem 0.85rem;
+            border-radius: 12px;
+            background: rgba(247, 151, 16, 0.12);
+            border: 1px solid rgba(247, 151, 16, 0.35);
+            font-size: 0.8125rem;
+            line-height: 1.45;
+        }
+
+        .origen > i {
+            margin-top: 0.15rem;
+            color: var(--gf-orange-hover);
+            flex: 0 0 auto;
+        }
+
+        .origen-body { min-width: 0; }
+
+        .origen-v {
+            display: block;
+            font-weight: 800;
+            overflow-wrap: anywhere;
+        }
+
+        .origen-n {
+            display: block;
+            color: rgba(12, 17, 51, 0.75);
+            overflow-wrap: anywhere;
+        }
+
+        /* ---------- Barra de pasos ---------- */
+        .steps {
+            display: flex;
+            gap: 0.25rem;
+            list-style: none;
+            margin: 1rem 0 0.85rem;
+            padding: 0;
+        }
+
+        .step {
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.3rem;
+            padding-top: 0.35rem;
+            border-top: 3px solid var(--gf-gray);
+        }
+
+        .step-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.5rem;
+            height: 1.5rem;
+            border-radius: 50%;
+            background: var(--gf-gray);
+            color: rgba(12, 17, 51, 0.7);
+            font-size: 0.75rem;
+            font-weight: 800;
+        }
+
+        .step-label {
+            max-width: 100%;
+            font-size: 0.6875rem;
+            font-weight: 700;
+            color: rgba(12, 17, 51, 0.6);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .step.is-active { border-top-color: var(--gf-orange); }
+        .step.is-active .step-num { background: var(--gf-orange); color: var(--gf-navy); }
+        .step.is-active .step-label { color: var(--gf-navy); }
+
+        .step.is-done { border-top-color: var(--gf-navy); }
+        .step.is-done .step-num { background: var(--gf-navy); color: var(--gf-white); }
+
+        /* ---------- Avisos ---------- */
+        .flash {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+            padding: 0.7rem 0.85rem;
+            border-radius: 10px;
+            font-size: 0.8125rem;
+            line-height: 1.45;
+        }
+
+        .flash i { margin-top: 0.1rem; flex: 0 0 auto; }
+        .flash-success { background: #e6f4ea; color: #14532d; }
+        .flash-error { background: #fdecea; color: #7a1c15; }
+        .flash-warning { background: #fff4d6; color: #6b4b00; }
+        .flash-info { background: #e8eefc; color: #12306b; }
+        .flash a { color: inherit; font-weight: 800; }
+
+        /* ---------- Tarjeta del paso ---------- */
+        .card {
+            background: var(--gf-white);
+            border: 1px solid var(--gf-gray);
+            border-radius: 16px;
+            padding: 1.15rem 1rem 1.25rem;
+            box-shadow: 0 8px 24px rgba(12, 17, 51, 0.06);
+        }
+
+        .panel-title {
+            margin: 0 0 0.2rem;
+            font-size: 1.125rem;
+            line-height: 1.25;
+        }
+
+        .panel-sub {
+            margin: 0 0 1rem;
+            font-size: 0.8125rem;
+            line-height: 1.5;
+            color: rgba(12, 17, 51, 0.72);
+        }
+
+        /* ---------- Campos ---------- */
+        .field { margin-bottom: 0.95rem; }
+
+        .field-label {
+            display: block;
+            margin-bottom: 0.3rem;
+            font-size: 0.8125rem;
+            font-weight: 700;
+        }
+
+        .field-opt {
+            font-weight: 600;
+            color: rgba(12, 17, 51, 0.6);
+        }
+
+        .field-input {
+            width: 100%;
+            min-width: 0;
+            padding: 0.65rem 0.7rem;
+            border: 2px solid var(--gf-gray);
+            border-radius: 10px;
+            background: var(--gf-white);
+            color: var(--gf-navy);
+            font-family: inherit;
+            font-size: 0.9375rem;
+            line-height: 1.3;
+        }
+
+        textarea.field-input { resize: vertical; min-height: 4.5rem; }
+
+        .field-input:focus {
+            outline: none;
+            border-color: var(--gf-orange);
+            box-shadow: 0 0 0 3px rgba(247, 151, 16, 0.18);
+        }
+
+        .field-input[readonly] {
+            background: #f2f2f3;
+            color: rgba(12, 17, 51, 0.8);
+        }
+
+        select.field-input {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%230c1133' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.7rem center;
+            padding-right: 2rem;
+        }
+
+        .field.is-invalid .field-input {
+            border-color: var(--gf-error);
+            background: #fffafa;
+        }
+
+        .field-hint {
+            margin: 0.3rem 0 0;
+            font-size: 0.72rem;
+            line-height: 1.45;
+            color: rgba(12, 17, 51, 0.68);
+        }
+
+        .field-error {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.35rem;
+            margin: 0.3rem 0 0;
+            font-size: 0.75rem;
+            font-weight: 700;
+            line-height: 1.4;
+            color: var(--gf-error);
+        }
+
+        .field-error i { margin-top: 0.1rem; flex: 0 0 auto; }
+
+        /* ---------- Archivo CV: botón + un solo texto de estado ---------- */
+        .file-input-oculto {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        .file-control {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+
+        .file-boton {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex: 0 0 auto;
+            padding: 0.55rem 0.85rem;
+            border: 2px solid var(--gf-navy);
+            border-radius: 10px;
+            background: var(--gf-white);
+            color: var(--gf-navy);
+            font-size: 0.8125rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .file-boton:hover {
+            background: var(--gf-navy);
+            color: var(--gf-white);
+        }
+
+        .file-input-oculto:focus-visible + .file-control .file-boton {
+            outline: 3px solid var(--gf-navy);
+            outline-offset: 2px;
+        }
+
+        .field.is-invalid .file-boton { border-color: var(--gf-error); }
+
+        .file-nombre {
+            margin: 0;
+            min-width: 0;
+            flex: 1 1 8rem;
+            font-size: 0.8125rem;
+            font-weight: 700;
+            line-height: 1.4;
+            color: var(--gf-navy);
+            overflow-wrap: anywhere;
+        }
+
+        .file-nombre.is-empty {
+            font-weight: 600;
+            color: rgba(12, 17, 51, 0.6);
+        }
+
+        /* ---------- Bloques (experiencia, estudios, referencias) ---------- */
+        .block {
+            margin-bottom: 0.85rem;
+            padding: 0.85rem 0.75rem 0.15rem;
+            border: 1px solid var(--gf-gray);
+            border-radius: 12px;
+            background: #fbfbfc;
+        }
+
+        .block-head {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.7rem;
+        }
+
+        .block-title {
+            margin: 0;
+            font-size: 0.8125rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            color: rgba(12, 17, 51, 0.72);
+        }
+
+        .btn-quitar {
+            margin-left: auto;
+            padding: 0.25rem 0.5rem;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--gf-error);
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .btn-quitar:hover { background: rgba(179, 38, 30, 0.08); }
+
+        .btn-agregar {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            width: 100%;
+            justify-content: center;
+            margin-bottom: 1rem;
+            padding: 0.6rem 0.75rem;
+            border: 2px dashed var(--gf-gray);
+            border-radius: 10px;
+            background: var(--gf-white);
+            color: var(--gf-navy);
+            font-family: inherit;
+            font-size: 0.8125rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .btn-agregar:hover:not(:disabled) { border-color: var(--gf-orange); }
+
+        .btn-agregar:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .check {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.55rem;
+            margin: 0 0 0.9rem;
+            font-size: 0.8125rem;
+            line-height: 1.45;
+            cursor: pointer;
+        }
+
+        .check input {
+            flex: 0 0 auto;
+            width: 1.05rem;
+            height: 1.05rem;
+            margin: 0.1rem 0 0;
+            accent-color: var(--gf-orange);
+            cursor: pointer;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 0 0.6rem;
+        }
+
+        /* ---------- Resumen con "Editar" ---------- */
+        .resumen { margin-bottom: 0.6rem; }
+
+        .resumen-item {
+            padding: 0.7rem 0;
+            border-bottom: 1px solid var(--gf-gray);
+        }
+
+        .resumen-item:last-child { border-bottom: 0; }
+
+        .resumen-head {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .resumen-titulo {
+            margin: 0;
+            font-size: 0.8125rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            color: rgba(12, 17, 51, 0.72);
+        }
+
+        .btn-editar {
+            margin-left: auto;
+            padding: 0.2rem 0.5rem;
+            border: 1px solid var(--gf-gray);
+            border-radius: 999px;
+            background: var(--gf-white);
+            color: var(--gf-navy);
+            font-family: inherit;
+            font-size: 0.72rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .btn-editar:hover { border-color: var(--gf-orange); }
+
+        .resumen-texto {
+            margin: 0.25rem 0 0;
+            font-size: 0.8125rem;
+            line-height: 1.5;
+            color: rgba(12, 17, 51, 0.8);
+            overflow-wrap: anywhere;
+        }
+
+        /* ---------- Acciones ---------- */
+        .actions {
+            display: flex;
+            gap: 0.6rem;
+            margin-top: 1rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            flex: 1 1 0;
+            min-width: 0;
+            padding: 0.8rem 0.75rem;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-primary {
+            background: var(--gf-orange);
+            border: 2px solid var(--gf-orange);
+            color: var(--gf-navy);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--gf-orange-hover);
+            border-color: var(--gf-orange-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(248, 127, 17, 0.3);
+        }
+
+        .btn-primary:disabled { opacity: 0.75; cursor: progress; }
+
+        .btn-ghost {
+            background: var(--gf-white);
+            border: 2px solid var(--gf-navy);
+            color: var(--gf-navy);
+        }
+
+        .btn-ghost:hover { background: var(--gf-navy); color: var(--gf-white); }
+
+        /* ---------- Completar después ---------- */
+        .diferir {
+            display: block;
+            margin: 1.15rem auto 0;
+            width: fit-content;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: rgba(12, 17, 51, 0.6);
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .diferir:hover { color: var(--gf-navy); }
+
+        @media (min-width: 380px) {
+            .grid-2 { grid-template-columns: 1fr 1fr; }
+        }
+
+        @media (min-width: 480px) {
+            .wrap { max-width: 460px; padding-top: 1.75rem; }
+            .card { padding: 1.5rem 1.35rem 1.6rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn, .btn-agregar, .field-input { transition: none; }
+        }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <img class="topbar-logo" src="{{ url_for('static', filename='Img/logo-gf-azul.png') }}"
+         alt="Guaranda Figueroa Repuestos Automotrices" width="120" height="30">
+    <a class="link-plain" href="{{ url_for('logout') }}">
+        <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Salir
+    </a>
+</header>
+
+<main class="wrap">
+    {% if cargo %}
+    <div class="origen" role="note">
+        <i class="fas fa-briefcase" aria-hidden="true"></i>
+        <div class="origen-body">
+            <span class="origen-v">Te estás postulando a: {{ cargo.nombre }}</span>
+            <span class="origen-n">
+                {% if cargo.nombre_sucursal %}{{ cargo.nombre_sucursal }}{% endif %}
+                {% if cargo.nombre_sucursal and cargo.tipo_contrato %} · {% endif %}
+                {% if cargo.tipo_contrato %}{{ cargo.tipo_contrato }}{% endif %}
+                {% if not cargo.nombre_sucursal and not cargo.tipo_contrato %}Vacante activa{% endif %}
+            </span>
         </div>
-
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                <div class="alert alert-{{ 'success' if category == 'success' else 'danger' if category == 'error' else 'warning' }}" style="margin: 1rem; border-radius: 8px;">
-                    {{ message }}
-                </div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
-
-        <form method="POST" enctype="multipart/form-data" style="padding: 2rem;">
-            {{ form.hidden_tag() }}
-            
-            <!-- SECCIÓN 1: DATOS PERSONALES -->
-            <div class="card" style="margin-bottom: 2rem;">
-                <div class="card-header">
-                    <h3 class="card-title"><i class="fas fa-id-card"></i> Datos Personales</h3>
-                </div>
-                
-                <div class="form-group">
-                    <label class="form-label" style="display: block; margin-bottom: 0.5rem; font-weight: 600; color: var(--color-dark);">
-                        <i class="fas fa-envelope"></i> Correo Electrónico
-                    </label>
-                    <input type="text" class="form-control" value="{{ current_user.email }}" disabled
-                           style="padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; width: 100%; box-sizing: border-box; background-color: #f5f5f5;">
-                </div>
-
-                <div class="form-group">
-                    {{ form.cedula.label(class="form-label") }}
-                    {{ form.cedula(class="form-control", placeholder="1234567890", maxlength="10") }}
-                    {% if form.cedula.errors %}
-                        <span style="color: var(--color-danger);">{{ form.cedula.errors[0] }}</span>
-                    {% endif %}
-                    <small style="color: #666;">Ingrese exactamente 10 dígitos, sin guiones ni espacios</small>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                    <div class="form-group">
-                        {{ form.nombre.label(class="form-label") }}
-                        {{ form.nombre(class="form-control") }}
-                    </div>
-                    <div class="form-group">
-                        {{ form.apellido.label(class="form-label") }}
-                        {{ form.apellido(class="form-control") }}
-                    </div>
-                </div>
-
-                    <div class="form-group">
-                        {{ form.direccion.label(class="form-label") }}
-                        {{ form.direccion(class="form-control") }}
-                    </div>
-            </div>
-
-            <!-- SECCIÓN 2: INFORMACIÓN PROFESIONAL -->
-            <div class="card" style="margin-bottom: 2rem;">
-                <div class="card-header">
-                    <h3 class="card-title"><i class="fas fa-graduation-cap"></i> Información Profesional</h3>
-                </div>
-                
-                <div class="form-group">
-                    {{ form.resumen.label(class="form-label") }}
-                    {{ form.resumen(class="form-control", rows="3", placeholder="Breve descripción de su perfil profesional...") }}
-                </div>
-
-                <div class="form-group">
-                    {{ form.habilidades.label(class="form-label") }}
-                    {{ form.habilidades(class="form-control", placeholder="Diagnóstico automotriz, Cadena de suministro, Resolución de conflictos, Servicio al cliente, Trabajo en equipo, etc .") }}
-                    <small style="color: #666;">Separadas por coma</small>
-                </div>
-
-                <div class="form-group">
-                    {{ form.disponibilidad.label(class="form-label") }}
-                    {{ form.disponibilidad(class="form-control form-select") }}
-                </div>
-
-                <div class="form-group">
-                    {{ form.salario_esperado.label(class="form-label") }}
-                    {{ form.salario_esperado(class="form-control", placeholder="0.00") }}
-                </div>
-            </div>
-
-            <!-- SECCIÓN 3: EXPERIENCIA LABORAL (3 máximo) -->
-            <div class="card" style="margin-bottom: 2rem;">
-                <div class="card-header">
-                    <h3 class="card-title"><i class="fas fa-building"></i> Experiencia Laboral (Máximo 3)</h3>
-                </div>
-                
-                {% for i in range(3) %}
-                {% set exp = experiencias[i-1] if experiencias and experiencias|length >= i else None %}
-                <div style="border: 1px solid #ddd; padding: 1rem; margin-bottom: 1rem; border-radius: 8px; background: #f9f9f9;">
-                    <h4 style="margin-bottom: 1rem; color: var(--color-secondary);">Experiencia #{{ i + 1 }}</h4>
-                    
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                        <div class="form-group">
-                            <label class="form-label">Empresa</label>
-                            <input type="text" name="exp_{{ i }}-empresa" class="form-control" placeholder="Nombre de la empresa" value="{{ exp.empresa if exp else '' }}">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Cargo</label>
-                            <input type="text" name="exp_{{ i }}-cargo" class="form-control" placeholder="Título del cargo" value="{{ exp.cargo if exp else '' }}">
-                        </div>
-                    </div>
-
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-top: 1rem;">
-                        <div class="form-group">
-                            <label class="form-label">Fecha Inicio</label>
-                            <input type="date" name="exp_{{ i }}-fecha_inicio" class="form-control" value="{{ exp.fecha_inicio if exp else '' }}">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Fecha Fin</label>
-                            <input type="date" name="exp_{{ i }}-fecha_fin" class="form-control" value="{{ exp.fecha_fin if exp else '' }}">
-                        </div>
-                        <div class="form-group" style="display: flex; align-items: flex-end; padding-bottom: 0.5rem;">
-                            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                                <input type="checkbox" name="exp_{{ i }}-actual" value="y" style="width: 20px; height: 20px;" {% if exp and exp.actual %}checked{% endif %}>
-                                <span>Trabajo actual</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <div class="form-group" style="margin-top: 1rem;">
-                        <label class="form-label">Descripción</label>
-                        <textarea name="exp_{{ i }}-descripcion" class="form-control" rows="2" placeholder="Funciones y logros...">{{ exp.descripcion if exp else '' }}</textarea>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-
-            <!-- SECCIÓN 4: REFERENCIAS PERSONALES (3 máximo) -->
-            <div class="card" style="margin-bottom: 2rem;">
-                <div class="card-header">
-                    <h3 class="card-title"><i class="fas fa-users"></i> Referencias Personales (Máximo 3)</h3>
-                </div>
-                
-                <div class="table-container">
-                    <table class="table" style="background: white;">
-                        <thead>
-                            <tr>
-                                <th>Nombres Completos</th>
-                                <th>Teléfono</th>
-                                <th>Tipo de Referencia</th>
-                                <th>¿Es colaborador?</th>
-                                <th>Contestación</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for i in range(3) %}
-                            {% set ref = referencias[i-1] if referencias and referencias|length >= i else None %}
-                            <tr>
-                                <td>
-                                    <input type="text" name="ref_{{ i }}-nombre_completo" class="form-control" placeholder="Nombre completo" value="{{ ref.nombre if ref else '' }}">
-                                </td>
-                                <td>
-                                    <input type="text" name="ref_{{ i }}-telefono" class="form-control" placeholder="Teléfono" value="{{ ref.telefono if ref else '' }}">
-                                </td>
-                                <td>
-                                    <select name="ref_{{ i }}-tipo_referencia" class="form-control form-select">
-                                        <option value="Familiar" {% if ref and ref.relacion == 'Familiar' %}selected{% endif %}>Familiar</option>
-                                        <option value="Amigo" {% if not ref or ref.relacion == 'Amigo' %}selected{% endif %}>Amigo</option>
-                                        <option value="Compañero trabajo" {% if ref and ref.relacion == 'Compañero trabajo' %}selected{% endif %}>Compañero trabajo</option>
-                                        <option value="Jefe anterior" {% if ref and ref.relacion == 'Jefe anterior' %}selected{% endif %}>Jefe anterior</option>
-                                        <option value="Otro" {% if ref and ref.relacion == 'Otro' %}selected{% endif %}>Otro</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <select name="ref_{{ i }}-es_colaborador" class="form-control form-select">
-                                        <option value="0" selected>NO</option>
-                                        <option value="1">SI</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <input type="text" name="ref_{{ i }}-contestacion" class="form-control" value="{{ ref.descripcion if ref else 'No aplica' }}" placeholder="Contestación">
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- SECCIÓN 5: DOCUMENTOS -->
-            <div class="card" style="margin-bottom: 2rem;">
-                <div class="card-header">
-                    <h3 class="card-title"><i class="fas fa-file-pdf"></i> Documentos</h3>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">Currículum Vitae (PDF)</label>
-                    <input type="file" name="curriculum" class="form-control" accept=".pdf" {% if not candidato %}required{% endif %}>
-                    <small style="display: block; margin-top: 0.5rem; color: #666;">
-                        <i class="fas fa-info-circle"></i> Máximo 5 MB. Solo archivos PDF. {% if candidato %}<span style="color: var(--color-primary);">Opcional para actualizar</span>{% endif %}
-                    </small>
-                </div>
-            </div>
-
-            <!-- BOTONES -->
-            <div style="display: flex; gap: 1rem; margin-top: 2rem; margin-bottom: 3rem;">
-                <button type="submit" class="btn btn-primary" style="flex: 1; font-size: 1.1rem; padding: 1rem 2rem;">
-                    <i class="fas fa-save"></i> {% if candidato %}Actualizar Perfil{% else %}Completar Perfil{% endif %}
-                </button>
-                <a href="{{ url_for('index') }}" class="btn btn-secondary" style="flex: 1; font-size: 1.1rem; padding: 1rem 2rem;">
-                    <i class="fas fa-times"></i> Cancelar
-                </a>
-            </div>
-
-            <div style="margin-top: 1.5rem; padding: 1rem; background: #f5f5f5; border-radius: 6px; font-size: 0.9rem; color: #666;">
-                <i class="fas fa-info-circle"></i>
-                <strong>Nota:</strong> {% if candidato %}Actualiza tu información según sea necesario. {% endif %}Esta información es necesaria para que puedas postularte a las vacantes y ser contactado por nuestro equipo de reclutamiento.
-            </div>
-        </form>
     </div>
-</div>
+    {% else %}
+    <div class="origen" role="note">
+        <i class="fas fa-user-circle" aria-hidden="true"></i>
+        <div class="origen-body">
+            <span class="origen-v">Estás creando tu perfil</span>
+            <span class="origen-n">No elegiste una vacante: guardaremos tu perfil para futuras búsquedas.</span>
+        </div>
+    </div>
+    {% endif %}
 
-<style>
-.error-message {
-    animation: fadeIn 0.3s ease-in;
-}
+    <ol class="steps" aria-label="Pasos para completar el perfil">
+        <li class="step" data-step-marker="1">
+            <span class="step-num" aria-hidden="true">1</span>
+            <span class="step-label">CV</span>
+        </li>
+        <li class="step" data-step-marker="2">
+            <span class="step-num" aria-hidden="true">2</span>
+            <span class="step-label">Datos</span>
+        </li>
+        <li class="step" data-step-marker="3">
+            <span class="step-num" aria-hidden="true">3</span>
+            <span class="step-label">Experiencia</span>
+        </li>
+        <li class="step" data-step-marker="4">
+            <span class="step-num" aria-hidden="true">4</span>
+            <span class="step-label">Enviar</span>
+        </li>
+    </ol>
 
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(-5px); }
-    to { opacity: 1; transform: translateY(0); }
-}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {# Avisos de llegada (p. ej. "Cuenta creada"): solo en el paso 1. #}
+        <div class="flashes" data-solo-paso="1">
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category }}" role="alert">
+                <i class="fas {% if category == 'success' %}fa-check-circle{% elif category == 'error' %}fa-exclamation-circle{% elif category == 'warning' %}fa-exclamation-triangle{% else %}fa-info-circle{% endif %}" aria-hidden="true"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
 
-.form-control {
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
+    {% if errores.get('_general') %}
+    <div class="flash flash-error" role="alert">
+        <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+        <span>{{ errores['_general'] }}</span>
+    </div>
+    {% endif %}
 
-.form-control:focus {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(242, 165, 23, 0.1);
-}
-</style>
+    <form method="POST" enctype="multipart/form-data" id="wizard" novalidate
+          data-paso="{{ paso }}"
+          data-clave="{{ current_user.email }}"
+          data-restaurar="{{ '1' if restaurar_borrador else '0' }}"
+          data-total="{{ 4 }}">
+        {{ form.hidden_tag() }}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 
-{% endblock %}
+        <!-- ================= PASO 1: CV ================= -->
+        <section class="card" data-paso="1" {% if paso != 1 %}hidden{% endif %}>
+            <h1 class="panel-title">Tu hoja de vida</h1>
+            <p class="panel-sub">Adjunta tu currículum para que podamos revisarlo.</p>
+
+            <div class="field{% if errores.get('curriculum') %} is-invalid{% endif %}">
+                <label class="field-label" for="curriculum">Currículum</label>
+
+                <input type="file" class="file-input-oculto" id="curriculum" name="curriculum"
+                       accept="application/pdf,.pdf"
+                       data-requerido="{{ '0' if cv_nombre else '1' }}"
+                       aria-describedby="curriculum-hint">
+
+                <div class="file-control">
+                    <label class="file-boton" for="curriculum" id="cv-boton">{{ 'Cambiar archivo' if cv_nombre else 'Elegir archivo' }}</label>
+                    <p class="file-nombre{% if not cv_nombre %} is-empty{% endif %}" id="cv-nombre"
+                       data-vacio="Ningún archivo seleccionado">
+                        <span id="cv-texto">{% if cv_nombre %}{{ cv_nombre }}{% else %}Ningún archivo seleccionado{% endif %}</span>
+                    </p>
+                </div>
+
+                <p class="field-hint" id="curriculum-hint">Solo PDF, máximo 5 MB.</p>
+                <p class="field-error" id="curriculum-error" role="alert" {% if not errores.get('curriculum') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('curriculum', '') }}</span>
+                </p>
+            </div>
+        </section>
+
+        <!-- ================= PASO 2: DATOS BÁSICOS ================= -->
+        <section class="card" data-paso="2" {% if paso != 2 %}hidden{% endif %}>
+            <h1 class="panel-title">Datos básicos</h1>
+            <p class="panel-sub">Así te contactará nuestro equipo de reclutamiento.</p>
+
+            <div class="field">
+                <label class="field-label" for="correo">Correo electrónico</label>
+                <input type="email" class="field-input" id="correo" value="{{ current_user.email }}"
+                       readonly aria-describedby="correo-hint">
+                <p class="field-hint" id="correo-hint">Es el correo de tu cuenta y no se puede cambiar aquí.</p>
+            </div>
+
+            <div class="field{% if errores.get('cedula') %} is-invalid{% endif %}">
+                <label class="field-label" for="cedula">Cédula</label>
+                <input type="text" class="field-input" id="cedula" name="cedula"
+                       value="{{ form.cedula.data or '' }}"
+                       inputmode="numeric" maxlength="10" pattern="\d{10}" required
+                       data-msg="Escribe tu número de cédula"
+                       data-msg-pattern="La cédula debe tener exactamente 10 dígitos"
+                       {% if perfil %}readonly aria-describedby="cedula-hint"{% endif %}
+                       autocomplete="off">
+                {% if perfil %}
+                <p class="field-hint" id="cedula-hint">La cédula identifica tu perfil y no se puede cambiar.</p>
+                {% endif %}
+                <p class="field-error" id="cedula-error" role="alert" {% if not errores.get('cedula') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('cedula', '') }}</span>
+                </p>
+            </div>
+
+            <div class="grid-2">
+                <div class="field{% if errores.get('nombre') %} is-invalid{% endif %}">
+                    <label class="field-label" for="nombre">Nombre</label>
+                    <input type="text" class="field-input" id="nombre" name="nombre"
+                           value="{{ form.nombre.data or '' }}" maxlength="50" required
+                           data-msg="Escribe tu nombre" autocomplete="given-name">
+                    <p class="field-error" id="nombre-error" role="alert" {% if not errores.get('nombre') %}hidden{% endif %}>
+                        <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                        <span>{{ errores.get('nombre', '') }}</span>
+                    </p>
+                </div>
+                <div class="field{% if errores.get('apellido') %} is-invalid{% endif %}">
+                    <label class="field-label" for="apellido">Apellido</label>
+                    <input type="text" class="field-input" id="apellido" name="apellido"
+                           value="{{ form.apellido.data or '' }}" maxlength="50" required
+                           data-msg="Escribe tu apellido" autocomplete="family-name">
+                    <p class="field-error" id="apellido-error" role="alert" {% if not errores.get('apellido') %}hidden{% endif %}>
+                        <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                        <span>{{ errores.get('apellido', '') }}</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="field{% if errores.get('telefono') %} is-invalid{% endif %}">
+                <label class="field-label" for="telefono">Teléfono</label>
+                <input type="tel" class="field-input" id="telefono" name="telefono"
+                       value="{{ telefono }}" maxlength="10" required
+                       pattern="\d{9}|\d{10}" inputmode="numeric"
+                       data-msg="Escribe tu teléfono"
+                       data-msg-pattern="Ingresa un celular de 10 dígitos o un fijo de 9"
+                       aria-describedby="telefono-hint" autocomplete="tel">
+                <p class="field-hint" id="telefono-hint">Solo números: celular de 10 dígitos o fijo de 9.</p>
+                <p class="field-error" id="telefono-error" role="alert" {% if not errores.get('telefono') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('telefono', '') }}</span>
+                </p>
+            </div>
+
+            <div class="field{% if errores.get('direccion') %} is-invalid{% endif %}">
+                <label class="field-label" for="direccion">
+                    Domicilio <span class="field-opt">(opcional)</span>
+                </label>
+                <input type="text" class="field-input" id="direccion" name="direccion"
+                       value="{{ form.direccion.data or '' }}" maxlength="150"
+                       placeholder="Sector, calle y número" autocomplete="street-address">
+                <p class="field-error" id="direccion-error" role="alert" {% if not errores.get('direccion') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('direccion', '') }}</span>
+                </p>
+            </div>
+        </section>
+
+        <!-- ================= PASO 3: EXPERIENCIA Y ESTUDIOS ================= -->
+        <section class="card" data-paso="3" {% if paso != 3 %}hidden{% endif %}>
+            <h1 class="panel-title">Experiencia y estudios</h1>
+            <p class="panel-sub">Cuéntanos qué has hecho. Puedes dejar estos bloques vacíos.</p>
+
+            <label class="check" for="sin_experiencia">
+                <input type="checkbox" id="sin_experiencia" name="sin_experiencia" value="y"
+                       {% if sin_experiencia %}checked{% endif %}>
+                <span>No tengo experiencia laboral</span>
+            </label>
+
+            <div data-bloques="exp" {% if sin_experiencia %}hidden{% endif %}>
+                {% for i in range(max_experiencias) %}
+                {% set b = bloques.exp[i] %}
+                <div class="block" data-bloque="exp" data-index="{{ i }}" {% if not b.visible %}hidden{% endif %}>
+                    <div class="block-head">
+                        <h2 class="block-title">Experiencia {{ i + 1 }}</h2>
+                        <button type="button" class="btn-quitar" data-quitar="exp">Quitar</button>
+                    </div>
+                    <input type="hidden" name="exp_{{ i }}-id" value="{{ b.id }}">
+                    <input type="hidden" name="exp_{{ i }}-eliminar" value="{{ '1' if b.eliminar else '' }}" data-eliminar>
+
+                    <div class="field{% if errores.get('exp_%d-empresa' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="exp_{{ i }}-empresa">Empresa</label>
+                        <input type="text" class="field-input" id="exp_{{ i }}-empresa"
+                               name="exp_{{ i }}-empresa" value="{{ b.empresa }}" maxlength="100"
+                               required data-msg="Indica la empresa">
+                        <p class="field-error" id="exp_{{ i }}-empresa-error" role="alert"
+                           {% if not errores.get('exp_%d-empresa' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('exp_%d-empresa' % i, '') }}</span>
+                        </p>
+                    </div>
+
+                    <div class="field{% if errores.get('exp_%d-cargo' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="exp_{{ i }}-cargo">Cargo</label>
+                        <input type="text" class="field-input" id="exp_{{ i }}-cargo"
+                               name="exp_{{ i }}-cargo" value="{{ b.cargo }}" maxlength="100"
+                               required data-msg="Indica el cargo">
+                        <p class="field-error" id="exp_{{ i }}-cargo-error" role="alert"
+                           {% if not errores.get('exp_%d-cargo' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('exp_%d-cargo' % i, '') }}</span>
+                        </p>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="field{% if errores.get('exp_%d-fecha_inicio' % i) %} is-invalid{% endif %}">
+                            <label class="field-label" for="exp_{{ i }}-fecha_inicio">Desde</label>
+                            <input type="date" class="field-input" id="exp_{{ i }}-fecha_inicio"
+                                   name="exp_{{ i }}-fecha_inicio" value="{{ b.fecha_inicio }}"
+                                   required data-msg="Indica la fecha de inicio">
+                            <p class="field-error" id="exp_{{ i }}-fecha_inicio-error" role="alert"
+                               {% if not errores.get('exp_%d-fecha_inicio' % i) %}hidden{% endif %}>
+                                <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                                <span>{{ errores.get('exp_%d-fecha_inicio' % i, '') }}</span>
+                            </p>
+                        </div>
+                        <div class="field{% if errores.get('exp_%d-fecha_fin' % i) %} is-invalid{% endif %}">
+                            <label class="field-label" for="exp_{{ i }}-fecha_fin">Hasta</label>
+                            <input type="date" class="field-input" id="exp_{{ i }}-fecha_fin"
+                                   name="exp_{{ i }}-fecha_fin" value="{{ b.fecha_fin }}"
+                                   data-hasta {% if b.actual %}disabled{% endif %}>
+                            <p class="field-error" id="exp_{{ i }}-fecha_fin-error" role="alert"
+                               {% if not errores.get('exp_%d-fecha_fin' % i) %}hidden{% endif %}>
+                                <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                                <span>{{ errores.get('exp_%d-fecha_fin' % i, '') }}</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <label class="check" for="exp_{{ i }}-actual">
+                        <input type="checkbox" id="exp_{{ i }}-actual" name="exp_{{ i }}-actual" value="y"
+                               data-actual {% if b.actual %}checked{% endif %}>
+                        <span>Trabajo actual</span>
+                    </label>
+
+                    <div class="field">
+                        <label class="field-label" for="exp_{{ i }}-descripcion">
+                            Funciones <span class="field-opt">(opcional)</span>
+                        </label>
+                        <textarea class="field-input" id="exp_{{ i }}-descripcion"
+                                  name="exp_{{ i }}-descripcion" rows="2" maxlength="500"
+                                  placeholder="Tareas y logros principales">{{ b.descripcion }}</textarea>
+                    </div>
+                </div>
+                {% endfor %}
+
+                <button type="button" class="btn-agregar" data-agregar="exp"
+                        data-vacio="Agregar experiencia" data-lleno="Agregar otra experiencia">
+                    <i class="fas fa-plus" aria-hidden="true"></i>
+                    <span data-etiqueta>{{ 'Agregar otra experiencia' if bloques.exp|selectattr('visible')|list else 'Agregar experiencia' }}</span>
+                </button>
+            </div>
+
+            {# La tabla `estudios` existe en el esquema (ver DECISIONS.md D-004). #}
+            <h2 class="block-title" style="margin: 0.35rem 0 0.6rem;">Estudios</h2>
+
+            <div data-bloques="estu">
+                {% for i in range(max_estudios) %}
+                {% set e = bloques.estu[i] %}
+                <div class="block" data-bloque="estu" data-index="{{ i }}" {% if not e.visible %}hidden{% endif %}>
+                    <div class="block-head">
+                        <h2 class="block-title">Estudio {{ i + 1 }}</h2>
+                        <button type="button" class="btn-quitar" data-quitar="estu">Quitar</button>
+                    </div>
+                    <input type="hidden" name="estu_{{ i }}-id" value="{{ e.id }}">
+                    <input type="hidden" name="estu_{{ i }}-eliminar" value="{{ '1' if e.eliminar else '' }}" data-eliminar>
+
+                    <div class="field{% if errores.get('estu_%d-nivel_estudio' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="estu_{{ i }}-nivel_estudio">Nivel de estudio</label>
+                        <select class="field-input" id="estu_{{ i }}-nivel_estudio"
+                                name="estu_{{ i }}-nivel_estudio" required
+                                data-msg="Selecciona el nivel de estudio">
+                            <option value="">Selecciona…</option>
+                            {% for nivel in niveles_estudio %}
+                            <option value="{{ nivel }}" {% if e.nivel_estudio == nivel %}selected{% endif %}>{{ nivel }}</option>
+                            {% endfor %}
+                            {% if e.nivel_estudio and e.nivel_estudio not in niveles_estudio %}
+                            <option value="{{ e.nivel_estudio }}" selected>{{ e.nivel_estudio }}</option>
+                            {% endif %}
+                        </select>
+                        <p class="field-error" id="estu_{{ i }}-nivel_estudio-error" role="alert"
+                           {% if not errores.get('estu_%d-nivel_estudio' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('estu_%d-nivel_estudio' % i, '') }}</span>
+                        </p>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="estu_{{ i }}-titulo_obtenido">
+                            Título <span class="field-opt">(opcional)</span>
+                        </label>
+                        <input type="text" class="field-input" id="estu_{{ i }}-titulo_obtenido"
+                               name="estu_{{ i }}-titulo_obtenido" value="{{ e.titulo_obtenido }}" maxlength="150">
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" for="estu_{{ i }}-institucion">
+                            Institución <span class="field-opt">(opcional)</span>
+                        </label>
+                        <input type="text" class="field-input" id="estu_{{ i }}-institucion"
+                               name="estu_{{ i }}-institucion" value="{{ e.institucion }}" maxlength="150">
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="field{% if errores.get('estu_%d-fecha_inicio' % i) %} is-invalid{% endif %}">
+                            <label class="field-label" for="estu_{{ i }}-fecha_inicio">
+                                Desde <span class="field-opt">(opcional)</span>
+                            </label>
+                            <input type="date" class="field-input" id="estu_{{ i }}-fecha_inicio"
+                                   name="estu_{{ i }}-fecha_inicio" value="{{ e.fecha_inicio }}">
+                            <p class="field-error" id="estu_{{ i }}-fecha_inicio-error" role="alert"
+                               {% if not errores.get('estu_%d-fecha_inicio' % i) %}hidden{% endif %}>
+                                <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                                <span>{{ errores.get('estu_%d-fecha_inicio' % i, '') }}</span>
+                            </p>
+                        </div>
+                        <div class="field{% if errores.get('estu_%d-fecha_fin' % i) %} is-invalid{% endif %}">
+                            <label class="field-label" for="estu_{{ i }}-fecha_fin">
+                                <span data-etiqueta-hasta>Hasta</span> <span class="field-opt">(opcional)</span>
+                            </label>
+                            <input type="date" class="field-input" id="estu_{{ i }}-fecha_fin"
+                                   name="estu_{{ i }}-fecha_fin" value="{{ e.fecha_fin }}">
+                            <p class="field-error" id="estu_{{ i }}-fecha_fin-error" role="alert"
+                               {% if not errores.get('estu_%d-fecha_fin' % i) %}hidden{% endif %}>
+                                <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                                <span>{{ errores.get('estu_%d-fecha_fin' % i, '') }}</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="field{% if errores.get('estu_%d-id_estado' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="estu_{{ i }}-id_estado">
+                            Estado <span class="field-opt">(opcional)</span>
+                        </label>
+                        <select class="field-input" id="estu_{{ i }}-id_estado" name="estu_{{ i }}-id_estado"
+                                data-estado-estudio>
+                            <option value="">Sin especificar</option>
+                            {% for estado in estados_estudio %}
+                            <option value="{{ estado.id_estado }}"
+                                    data-codigo="{{ estado.codigo }}"
+                                    {% if e.id_estado == estado.id_estado|string %}selected{% endif %}>{{ estado.descripcion }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="field-error" id="estu_{{ i }}-id_estado-error" role="alert"
+                           {% if not errores.get('estu_%d-id_estado' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('estu_%d-id_estado' % i, '') }}</span>
+                        </p>
+                    </div>
+                </div>
+                {% endfor %}
+
+                <button type="button" class="btn-agregar" data-agregar="estu"
+                        data-vacio="Agregar estudio" data-lleno="Agregar otro estudio">
+                    <i class="fas fa-plus" aria-hidden="true"></i>
+                    <span data-etiqueta>{{ 'Agregar otro estudio' if bloques.estu|selectattr('visible')|list else 'Agregar estudio' }}</span>
+                </button>
+            </div>
+
+            <div class="field{% if errores.get('experiencia_anos') %} is-invalid{% endif %}"
+                 id="campo-anios-experiencia">
+                <label class="field-label" for="experiencia_anos">
+                    Años de experiencia <span class="field-opt">(opcional)</span>
+                </label>
+                <input type="number" class="field-input" id="experiencia_anos" name="experiencia_anos"
+                       value="{{ form.experiencia_anos.data if form.experiencia_anos.data is not none else '' }}"
+                       min="0" max="50" step="1" inputmode="numeric">
+                <p class="field-error" id="experiencia_anos-error" role="alert"
+                   {% if not errores.get('experiencia_anos') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('experiencia_anos', '') }}</span>
+                </p>
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="habilidades">
+                    Habilidades <span class="field-opt">(opcional)</span>
+                </label>
+                <input type="text" class="field-input" id="habilidades" name="habilidades"
+                       value="{{ form.habilidades.data or '' }}" maxlength="500"
+                       placeholder="Diagnóstico automotriz, Servicio al cliente, Trabajo en equipo">
+                <p class="field-hint">Sepáralas con coma.</p>
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="resumen">
+                    Resumen profesional <span class="field-opt">(opcional)</span>
+                </label>
+                <textarea class="field-input" id="resumen" name="resumen" rows="3" maxlength="3000"
+                          placeholder="Breve descripción de tu perfil">{{ form.resumen.data or '' }}</textarea>
+            </div>
+        </section>
+
+        <!-- ================= PASO 4: REVISAR Y ENVIAR ================= -->
+        <section class="card" data-paso="4" {% if paso != 4 %}hidden{% endif %}>
+            <h1 class="panel-title">Revisar y enviar</h1>
+            <p class="panel-sub">Revisa tu información antes de continuar.</p>
+
+            <div class="resumen">
+                <div class="resumen-item">
+                    <div class="resumen-head">
+                        <h2 class="resumen-titulo">Hoja de vida</h2>
+                        <button type="button" class="btn-editar" data-ir="1">Editar</button>
+                    </div>
+                    <p class="resumen-texto" id="resumen-cv">—</p>
+                </div>
+                <div class="resumen-item">
+                    <div class="resumen-head">
+                        <h2 class="resumen-titulo">Datos básicos</h2>
+                        <button type="button" class="btn-editar" data-ir="2">Editar</button>
+                    </div>
+                    <p class="resumen-texto" id="resumen-datos">—</p>
+                </div>
+                <div class="resumen-item">
+                    <div class="resumen-head">
+                        <h2 class="resumen-titulo">Experiencia</h2>
+                        <button type="button" class="btn-editar" data-ir="3">Editar</button>
+                    </div>
+                    <p class="resumen-texto" id="resumen-exp">—</p>
+                </div>
+                <div class="resumen-item">
+                    <div class="resumen-head">
+                        <h2 class="resumen-titulo">Estudios</h2>
+                        <button type="button" class="btn-editar" data-ir="3">Editar</button>
+                    </div>
+                    <p class="resumen-texto" id="resumen-estudios">—</p>
+                </div>
+            </div>
+
+            <div class="field{% if errores.get('disponibilidad') %} is-invalid{% endif %}">
+                <label class="field-label" for="disponibilidad">Disponibilidad</label>
+                {{ form.disponibilidad(class="field-input", id="disponibilidad", required=True,
+                                       aria_describedby="disponibilidad-error") }}
+                <p class="field-error" id="disponibilidad-error" role="alert"
+                   {% if not errores.get('disponibilidad') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('disponibilidad', '') }}</span>
+                </p>
+            </div>
+
+            <div class="field{% if errores.get('salario_esperado') %} is-invalid{% endif %}">
+                <label class="field-label" for="salario_esperado">
+                    Sueldo esperado (USD al mes) <span class="field-opt">(opcional)</span>
+                </label>
+                <input type="number" class="field-input" id="salario_esperado" name="salario_esperado"
+                       value="{{ form.salario_esperado.data if form.salario_esperado.data is not none else '' }}"
+                       min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+                <p class="field-error" id="salario_esperado-error" role="alert"
+                   {% if not errores.get('salario_esperado') %}hidden{% endif %}>
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <span>{{ errores.get('salario_esperado', '') }}</span>
+                </p>
+            </div>
+
+            <h2 class="block-title" style="margin: 1.1rem 0 0.15rem;">Referencias personales</h2>
+            <p class="panel-sub">Hasta {{ max_referencias }} personas que puedan hablar de tu trabajo.</p>
+
+            <div data-bloques="ref">
+                {% for i in range(max_referencias) %}
+                {% set r = bloques.ref[i] %}
+                <div class="block" data-bloque="ref" data-index="{{ i }}" {% if not r.visible %}hidden{% endif %}>
+                    <div class="block-head">
+                        <h2 class="block-title">Referencia {{ i + 1 }}</h2>
+                        <button type="button" class="btn-quitar" data-quitar="ref">Quitar</button>
+                    </div>
+                    <input type="hidden" name="ref_{{ i }}-id" value="{{ r.id }}">
+                    <input type="hidden" name="ref_{{ i }}-eliminar" value="{{ '1' if r.eliminar else '' }}" data-eliminar>
+
+                    <div class="field{% if errores.get('ref_%d-nombre' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="ref_{{ i }}-nombre">Nombre completo</label>
+                        <input type="text" class="field-input" id="ref_{{ i }}-nombre"
+                               name="ref_{{ i }}-nombre" value="{{ r.nombre }}" maxlength="100"
+                               required data-msg="Indica el nombre completo">
+                        <p class="field-error" id="ref_{{ i }}-nombre-error" role="alert"
+                           {% if not errores.get('ref_%d-nombre' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('ref_%d-nombre' % i, '') }}</span>
+                        </p>
+                    </div>
+
+                    <div class="field{% if errores.get('ref_%d-telefono' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="ref_{{ i }}-telefono">Teléfono</label>
+                        <input type="tel" class="field-input" id="ref_{{ i }}-telefono"
+                               name="ref_{{ i }}-telefono" value="{{ r.telefono }}" maxlength="10"
+                               required pattern="\d{9}|\d{10}" inputmode="numeric"
+                               data-msg="Indica el teléfono"
+                               data-msg-pattern="Ingresa un celular de 10 dígitos o un fijo de 9">
+                        <p class="field-error" id="ref_{{ i }}-telefono-error" role="alert"
+                           {% if not errores.get('ref_%d-telefono' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('ref_%d-telefono' % i, '') }}</span>
+                        </p>
+                    </div>
+
+                    <div class="field{% if errores.get('ref_%d-relacion' % i) %} is-invalid{% endif %}">
+                        <label class="field-label" for="ref_{{ i }}-relacion">Tipo de referencia</label>
+                        <select class="field-input" id="ref_{{ i }}-relacion" name="ref_{{ i }}-relacion"
+                                required data-msg="Selecciona el tipo de referencia">
+                            <option value="">Selecciona…</option>
+                            {% for relacion in relaciones %}
+                            <option value="{{ relacion }}" {% if r.relacion == relacion %}selected{% endif %}>{{ relacion }}</option>
+                            {% endfor %}
+                            {% if r.relacion and r.relacion not in relaciones %}
+                            <option value="{{ r.relacion }}" selected>{{ r.relacion }}</option>
+                            {% endif %}
+                        </select>
+                        <p class="field-error" id="ref_{{ i }}-relacion-error" role="alert"
+                           {% if not errores.get('ref_%d-relacion' % i) %}hidden{% endif %}>
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            <span>{{ errores.get('ref_%d-relacion' % i, '') }}</span>
+                        </p>
+                    </div>
+                </div>
+                {% endfor %}
+
+                <button type="button" class="btn-agregar" data-agregar="ref"
+                        data-vacio="Agregar referencia" data-lleno="Agregar otra referencia">
+                    <i class="fas fa-plus" aria-hidden="true"></i>
+                    <span data-etiqueta>{{ 'Agregar otra referencia' if bloques.ref|selectattr('visible')|list else 'Agregar referencia' }}</span>
+                </button>
+            </div>
+        </section>
+
+        <div class="actions">
+            <button type="button" class="btn btn-ghost" id="btn-atras" {% if paso == 1 %}hidden{% endif %}>
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Atrás
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-continuar" {% if paso == 4 %}hidden{% endif %}>
+                Continuar <i class="fas fa-arrow-right" aria-hidden="true"></i>
+            </button>
+            <button type="submit" class="btn btn-primary" id="btn-enviar" {% if paso != 4 %}hidden{% endif %}>
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> {{ accion_final }}
+            </button>
+        </div>
+    </form>
+
+    <a class="diferir" href="{{ url_for('vacantes_publicas') }}">Completar después</a>
+</main>
+
+<script>
+(function () {
+    'use strict';
+
+    var form = document.getElementById('wizard');
+    if (!form) { return; }
+
+    var TOTAL = Number(form.dataset.total) || 4;
+    var clave = 'completar-perfil:' + (form.dataset.clave || 'anonimo');
+    var forzarBorrador = form.dataset.restaurar === '1';
+    var paneles = Array.prototype.slice.call(form.querySelectorAll('[data-paso]'));
+    var marcadores = Array.prototype.slice.call(document.querySelectorAll('[data-step-marker]'));
+    var btnAtras = document.getElementById('btn-atras');
+    var btnSeguir = document.getElementById('btn-continuar');
+    var btnEnviar = document.getElementById('btn-enviar');
+    var checkSinExp = document.getElementById('sin_experiencia');
+    var cajaExp = document.querySelector('[data-bloques="exp"]');
+    var cajaAnios = document.getElementById('campo-anios-experiencia');
+    var pasoActual = Math.min(Math.max(Number(form.dataset.paso) || 1, 1), TOTAL);
+
+    // ---------- Errores ----------
+    function parrafoError(el) {
+        var id = (el.name || el.id || '') + '-error';
+        return document.getElementById(id) || document.getElementById(el.id + '-error');
+    }
+
+    function marcarError(el, mensaje) {
+        var caja = el.closest('.field');
+        if (caja) { caja.classList.add('is-invalid'); }
+        var p = parrafoError(el);
+        if (p) {
+            p.hidden = false;
+            var span = p.querySelector('span');
+            if (span) { span.textContent = mensaje; }
+        }
+        el.setAttribute('aria-invalid', 'true');
+    }
+
+    function limpiarError(el) {
+        var caja = el.closest('.field');
+        if (caja) { caja.classList.remove('is-invalid'); }
+        var p = parrafoError(el);
+        if (p) { p.hidden = true; }
+        el.removeAttribute('aria-invalid');
+    }
+
+    function oculto(el) {
+        var nodo = el;
+        while (nodo && nodo !== form) {
+            if (nodo.hidden) { return true; }
+            nodo = nodo.parentElement;
+        }
+        return false;
+    }
+
+    function validarCampo(el) {
+        if (el.type === 'file') {
+            var archivo = el.files && el.files[0];
+            if (!archivo) {
+                return el.dataset.requerido === '1' ? 'Adjunta tu hoja de vida en PDF' : null;
+            }
+            if (!/\.pdf$/i.test(archivo.name)) { return 'El archivo debe ser un PDF'; }
+            if (archivo.size > 5 * 1024 * 1024) { return 'El archivo no puede superar los 5 MB'; }
+            return null;
+        }
+
+        var valor = (el.value || '').trim();
+        if (el.required && !valor) {
+            return el.dataset.msg || 'Este campo es obligatorio';
+        }
+        if (valor && el.pattern) {
+            try {
+                if (!new RegExp('^(?:' + el.pattern + ')$').test(valor)) {
+                    return el.dataset.msgPattern || 'Formato no válido';
+                }
+            } catch (e) { /* patrón inválido: lo valida el servidor */ }
+        }
+        if (valor && el.type === 'number') {
+            var numero = Number(valor);
+            if (isNaN(numero)) { return 'Ingresa un número válido'; }
+            if (el.min !== '' && numero < Number(el.min)) {
+                return 'El valor no puede ser menor que ' + el.min;
+            }
+        }
+        return null;
+    }
+
+    function camposDelPaso(paso) {
+        var panel = paneles[paso - 1];
+        if (!panel) { return []; }
+        return Array.prototype.slice.call(panel.querySelectorAll('input, select, textarea'))
+            .filter(function (el) {
+                if (el.type === 'hidden' || el.disabled || el.readOnly) { return false; }
+                if (el.type === 'checkbox' && !el.required) { return false; }
+                return !oculto(el);
+            });
+    }
+
+    function validarPaso(paso) {
+        var primero = null;
+        camposDelPaso(paso).forEach(function (el) {
+            var mensaje = validarCampo(el);
+            if (mensaje) {
+                marcarError(el, mensaje);
+                if (!primero) { primero = el; }
+            } else {
+                limpiarError(el);
+            }
+        });
+        return primero;
+    }
+
+    // ---------- Pasos ----------
+    function mostrarPaso(numero) {
+        pasoActual = Math.min(Math.max(numero, 1), TOTAL);
+
+        paneles.forEach(function (panel) {
+            panel.hidden = Number(panel.dataset.paso) !== pasoActual;
+        });
+        marcadores.forEach(function (marcador) {
+            var num = Number(marcador.dataset.stepMarker);
+            marcador.classList.toggle('is-active', num === pasoActual);
+            marcador.classList.toggle('is-done', num < pasoActual);
+            if (num === pasoActual) {
+                marcador.setAttribute('aria-current', 'step');
+            } else {
+                marcador.removeAttribute('aria-current');
+            }
+        });
+
+        btnAtras.hidden = pasoActual === 1;
+        btnSeguir.hidden = pasoActual === TOTAL;
+        btnEnviar.hidden = pasoActual !== TOTAL;
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-solo-paso]'), function (bloque) {
+            bloque.hidden = Number(bloque.dataset.soloPaso) !== pasoActual;
+        });
+
+        if (pasoActual === TOTAL) { actualizarResumen(); }
+        guardarBorrador();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ---------- Bloques ----------
+    function contenedorBloques(grupo) {
+        return document.querySelector('[data-bloques="' + grupo + '"]');
+    }
+
+    function bloquesDe(grupo) {
+        var cont = contenedorBloques(grupo);
+        return cont ? Array.prototype.slice.call(cont.querySelectorAll('[data-bloque]')) : [];
+    }
+
+    function bloquesVisibles(grupo) {
+        return bloquesDe(grupo).filter(function (bloque) { return !bloque.hidden; });
+    }
+
+    function actualizarBotonAgregar(grupo) {
+        var boton = document.querySelector('[data-agregar="' + grupo + '"]');
+        if (!boton) { return; }
+        var visibles = bloquesVisibles(grupo).length;
+        var quedan = bloquesDe(grupo).length - visibles;
+        var texto = visibles > 0 ? boton.dataset.lleno : boton.dataset.vacio;
+
+        boton.disabled = quedan <= 0;
+        var etiqueta = boton.querySelector('[data-etiqueta]');
+        if (etiqueta) { etiqueta.textContent = texto; }
+        boton.setAttribute('aria-label', texto + ' (máximo ' + bloquesDe(grupo).length + ')');
+    }
+
+    function agregarBloque(grupo) {
+        var siguiente = bloquesDe(grupo).filter(function (b) { return b.hidden; })[0];
+        if (!siguiente) { return; }
+        var eliminar = siguiente.querySelector('[data-eliminar]');
+        if (eliminar) { eliminar.value = ''; }
+        siguiente.hidden = false;
+        actualizarBotonAgregar(grupo);
+        var primero = siguiente.querySelector('input:not([type="hidden"]), select, textarea');
+        if (primero) { primero.focus(); }
+        guardarBorrador();
+    }
+
+    function quitarBloque(boton) {
+        var bloque = boton.closest('[data-bloque]');
+        if (!bloque) { return; }
+        var eliminar = bloque.querySelector('[data-eliminar]');
+        if (eliminar) { eliminar.value = '1'; }
+        Array.prototype.forEach.call(bloque.querySelectorAll('.field.is-invalid'), function (caja) {
+            caja.classList.remove('is-invalid');
+        });
+        Array.prototype.forEach.call(bloque.querySelectorAll('.field-error'), function (p) {
+            p.hidden = true;
+        });
+        bloque.hidden = true;
+        actualizarBotonAgregar(bloque.dataset.bloque);
+        guardarBorrador();
+    }
+
+    function sincronizarBloques() {
+        ['exp', 'estu', 'ref'].forEach(function (grupo) {
+            bloquesDe(grupo).forEach(function (bloque) {
+                var eliminar = bloque.querySelector('[data-eliminar]');
+                if (eliminar && eliminar.value === '1') {
+                    bloque.hidden = true;
+                    return;
+                }
+                // Un bloque quitado no se muestra; uno con datos (por ejemplo
+                // restaurado del borrador) sí, aunque el servidor lo ocultara.
+                var conDatos = Array.prototype.some.call(
+                    bloque.querySelectorAll('input, select, textarea'),
+                    function (el) {
+                        if (el.type === 'hidden') { return false; }
+                        if (el.type === 'checkbox') { return el.checked; }
+                        return (el.value || '').trim() !== '';
+                    }
+                );
+                if (conDatos) { bloque.hidden = false; }
+            });
+            actualizarBotonAgregar(grupo);
+        });
+
+        // Estados dependientes: "Trabajo actual" y "En curso".
+        bloquesDe('exp').forEach(aplicarTrabajoActual);
+        bloquesDe('estu').forEach(aplicarEtiquetaFin);
+    }
+
+    // "Trabajo actual" -> la fecha de fin no aplica: se vacía y se deshabilita.
+    function aplicarTrabajoActual(bloque) {
+        if (!bloque) { return; }
+        var check = bloque.querySelector('[data-actual]');
+        var hasta = bloque.querySelector('[data-hasta]');
+        if (!check || !hasta) { return; }
+        if (check.checked) {
+            hasta.value = '';
+            hasta.disabled = true;
+        } else {
+            hasta.disabled = false;
+        }
+    }
+
+    // Estudio "En curso" -> el fin es una previsión.
+    function aplicarEtiquetaFin(bloque) {
+        if (!bloque) { return; }
+        var select = bloque.querySelector('[data-estado-estudio]');
+        var etiqueta = bloque.querySelector('[data-etiqueta-hasta]');
+        if (!select || !etiqueta) { return; }
+        var opcion = select.options[select.selectedIndex];
+        var enCurso = opcion && opcion.dataset.codigo === 'en_curso';
+        etiqueta.textContent = enCurso ? 'Fin previsto' : 'Hasta';
+    }
+
+    function aplicarSinExperiencia() {
+        if (!checkSinExp || !cajaExp) { return; }
+        var sinExperiencia = checkSinExp.checked;
+        cajaExp.hidden = sinExperiencia;
+        if (cajaAnios) { cajaAnios.hidden = sinExperiencia; }
+    }
+
+    // ---------- Resumen ----------
+    function valorDe(id) {
+        var el = document.getElementById(id);
+        return el ? (el.value || '').trim() : '';
+    }
+
+    function textoCv() {
+        var entrada = document.getElementById('curriculum');
+        var archivo = entrada && entrada.files && entrada.files[0];
+        if (archivo) { return archivo.name; }
+        var texto = document.getElementById('cv-texto');
+        var caja = document.getElementById('cv-nombre');
+        if (!texto) { return ''; }
+        var valor = texto.textContent.trim();
+        return (caja && valor === caja.dataset.vacio) ? '' : valor;
+    }
+
+    function actualizarResumen() {
+        var datos = [];
+        var nombre = (valorDe('nombre') + ' ' + valorDe('apellido')).trim();
+        if (nombre) { datos.push(nombre); }
+        if (valorDe('cedula')) { datos.push('Cédula ' + valorDe('cedula')); }
+        if (valorDe('telefono')) { datos.push('Tel. ' + valorDe('telefono')); }
+        if (valorDe('direccion')) { datos.push(valorDe('direccion')); }
+        document.getElementById('resumen-datos').textContent = datos.length ? datos.join(' · ') : 'Sin datos';
+
+        var cv = textoCv();
+        document.getElementById('resumen-cv').textContent = cv || 'Sin archivo';
+
+        var experiencias = [];
+        bloquesVisibles('exp').forEach(function (bloque) {
+            var cargo = bloque.querySelector('[name$="-cargo"]');
+            var empresa = bloque.querySelector('[name$="-empresa"]');
+            var partes = [];
+            if (cargo && cargo.value.trim()) { partes.push(cargo.value.trim()); }
+            if (empresa && empresa.value.trim()) { partes.push(empresa.value.trim()); }
+            if (partes.length) { experiencias.push(partes.join(' — ')); }
+        });
+        var sinExp = checkSinExp && checkSinExp.checked;
+        document.getElementById('resumen-exp').textContent = sinExp
+            ? 'Sin experiencia laboral'
+            : (experiencias.length ? experiencias.join(' · ') : 'Sin experiencia registrada');
+
+        var estudios = [];
+        bloquesVisibles('estu').forEach(function (bloque) {
+            var titulo = bloque.querySelector('[name$="-titulo_obtenido"]');
+            var nivel = bloque.querySelector('[name$="-nivel_estudio"]');
+            var institucion = bloque.querySelector('[name$="-institucion"]');
+            var partes = [];
+            if (titulo && titulo.value.trim()) { partes.push(titulo.value.trim()); }
+            if (nivel && nivel.value) { partes.push(nivel.value); }
+            if (institucion && institucion.value.trim()) { partes.push(institucion.value.trim()); }
+            if (partes.length) { estudios.push(partes.join(' — ')); }
+        });
+        document.getElementById('resumen-estudios').textContent =
+            estudios.length ? estudios.join(' · ') : 'Sin estudios registrados';
+    }
+
+    // ---------- Borrador (recargar a mitad del proceso) ----------
+    function guardarBorrador() {
+        try {
+            var datos = { paso: pasoActual, campos: {} };
+            Array.prototype.forEach.call(form.querySelectorAll('input, select, textarea'), function (el) {
+                if (!el.name || el.type === 'file' || el.name === 'csrf_token') { return; }
+                datos.campos[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+            });
+            window.sessionStorage.setItem(clave, JSON.stringify(datos));
+        } catch (e) { /* navegación privada: se sigue sin borrador */ }
+    }
+
+    function limpiarBorrador() {
+        try { window.sessionStorage.removeItem(clave); } catch (e) { }
+    }
+
+    // Al salir de la cuenta no debe quedar ningún borrador en el navegador
+    // (el de este usuario ni el de otra cuenta usada en el mismo equipo).
+    function borrarBorradores() {
+        try {
+            Object.keys(window.sessionStorage)
+                .filter(function (nombre) { return nombre.indexOf('completar-perfil:') === 0; })
+                .forEach(function (nombre) { window.sessionStorage.removeItem(nombre); });
+        } catch (e) { }
+    }
+
+    var enlaceSalir = document.querySelector('.link-plain[href*="logout"]');
+    if (enlaceSalir) {
+        enlaceSalir.addEventListener('click', borrarBorradores);
+    }
+
+    var temporizadorBorrador = null;
+
+    function guardarBorradorDiferido() {
+        if (temporizadorBorrador) { clearTimeout(temporizadorBorrador); }
+        temporizadorBorrador = setTimeout(guardarBorrador, 250);
+    }
+
+    function restaurarBorrador() {
+        var crudo = null;
+        try { crudo = window.sessionStorage.getItem(clave); } catch (e) { return false; }
+        if (!crudo) { return false; }
+
+        var datos = null;
+        try { datos = JSON.parse(crudo); } catch (e) { return false; }
+        if (!datos || !datos.campos) { return false; }
+
+        Object.keys(datos.campos).forEach(function (nombre) {
+            var valor = datos.campos[nombre];
+            var selector = '[name="' + nombre.replace(/"/g, '\\"') + '"]';
+            Array.prototype.forEach.call(form.querySelectorAll(selector), function (el) {
+                if (el.type === 'file') { return; }
+                if (el.type === 'checkbox') {
+                    el.checked = !!valor;
+                } else if (forzarBorrador || el.value === '') {
+                    el.value = valor;
+                }
+            });
+        });
+
+        if (datos.paso && !forzarBorrador) {
+            pasoActual = Math.min(Math.max(Number(datos.paso) || 1, 1), TOTAL);
+        }
+        return true;
+    }
+
+    // ---------- Archivo ----------
+    function pintarNombreCv() {
+        var entrada = document.getElementById('curriculum');
+        var texto = document.getElementById('cv-texto');
+        var caja = document.getElementById('cv-nombre');
+        var boton = document.getElementById('cv-boton');
+        if (!entrada || !texto || !caja) { return; }
+
+        var archivo = entrada.files && entrada.files[0];
+        if (!archivo) { return; }
+
+        texto.textContent = archivo.name;
+        caja.classList.remove('is-empty');
+        if (boton) { boton.textContent = 'Cambiar archivo'; }
+    }
+
+    // ---------- Foco en el primer error ----------
+    function enfocarPrimerError() {
+        var caja = form.querySelector('.field.is-invalid');
+        if (!caja) { return; }
+        var campo = caja.querySelector('input:not([type="hidden"]), select, textarea');
+        if (campo && !oculto(campo)) {
+            campo.focus();
+            campo.scrollIntoView({ block: 'center' });
+        }
+    }
+
+    // ---------- Eventos ----------
+    btnSeguir.addEventListener('click', function () {
+        var primero = validarPaso(pasoActual);
+        if (primero) {
+            primero.focus();
+            return;
+        }
+        mostrarPaso(pasoActual + 1);
+    });
+
+    btnAtras.addEventListener('click', function () {
+        mostrarPaso(pasoActual - 1);
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ir]'), function (boton) {
+        boton.addEventListener('click', function () {
+            mostrarPaso(Number(boton.dataset.ir));
+        });
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-agregar]'), function (boton) {
+        boton.addEventListener('click', function () {
+            agregarBloque(boton.dataset.agregar);
+        });
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-quitar]'), function (boton) {
+        boton.addEventListener('click', function () {
+            quitarBloque(boton);
+        });
+    });
+
+    if (checkSinExp) {
+        checkSinExp.addEventListener('change', function () {
+            aplicarSinExperiencia();
+            guardarBorrador();
+        });
+    }
+
+    var entradaCv = document.getElementById('curriculum');
+    if (entradaCv) {
+        entradaCv.addEventListener('change', function () {
+            pintarNombreCv();
+            limpiarError(entradaCv);
+        });
+    }
+
+    form.addEventListener('input', function (evento) {
+        if (evento.target.matches('input, select, textarea')) {
+            limpiarError(evento.target);
+            guardarBorradorDiferido();
+        }
+    });
+
+    form.addEventListener('change', function (evento) {
+        var objetivo = evento.target;
+        if (objetivo.matches('[data-actual]')) {
+            aplicarTrabajoActual(objetivo.closest('[data-bloque]'));
+        } else if (objetivo.matches('[data-estado-estudio]')) {
+            aplicarEtiquetaFin(objetivo.closest('[data-bloque]'));
+        }
+        guardarBorrador();
+        if (pasoActual === TOTAL) { actualizarResumen(); }
+    });
+
+    form.addEventListener('submit', function (evento) {
+        for (var paso = 1; paso <= TOTAL; paso++) {
+            var primero = validarPaso(paso);
+            if (primero) {
+                evento.preventDefault();
+                mostrarPaso(paso);
+                primero.focus();
+                return;
+            }
+        }
+        limpiarBorrador();
+        btnEnviar.disabled = true;
+        btnEnviar.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Enviando…';
+    });
+
+    // ---------- Arranque ----------
+    restaurarBorrador();
+    sincronizarBloques();
+    aplicarSinExperiencia();
+    mostrarPaso(pasoActual);
+    enfocarPrimerError();
+})();
+</script>
+</body>
+</html>

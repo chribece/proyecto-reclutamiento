@@ -2,6 +2,14 @@ from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, SelectField, FloatField, IntegerField, DateField, EmailField, BooleanField, PasswordField
 from wtforms.validators import DataRequired, Email, Optional, NumberRange, Length, Regexp, EqualTo, ValidationError
 
+# Disponibilidad del candidato: fuente unica (la usan el panel y el asistente).
+DISPONIBILIDAD_CHOICES = (
+    ('Inmediata', 'Inmediata'),
+    ('2 semanas', '2 semanas'),
+    ('1 mes', '1 mes'),
+    ('Más de 1 mes', 'Más de 1 mes'),
+)
+
 
 class LoginForm(FlaskForm):
     """Formulario para login de usuarios"""
@@ -143,12 +151,8 @@ class CandidatoForm(FlaskForm):
     habilidades = StringField('Habilidades (separadas por coma)', validators=[Optional(), Length(max=500)])
     experiencia_anos = IntegerField('Años de Experiencia Total', validators=[Optional(), NumberRange(min=0, max=50)])
     direccion = StringField('Dirección de Domicilio', validators=[Optional(), Length(max=150)])
-    disponibilidad = SelectField('Disponibilidad', choices=[
-        ('Inmediata', 'Inmediata'),
-        ('2 semanas', '2 semanas'),
-        ('1 mes', '1 mes'),
-        ('Más de 1 mes', 'Más de 1 mes')
-    ], default='2 semanas')
+    disponibilidad = SelectField('Disponibilidad', choices=DISPONIBILIDAD_CHOICES,
+                                 default='2 semanas')
     salario_esperado = FloatField('Salario Esperado', validators=[Optional(), NumberRange(min=0)])
 
 
@@ -168,12 +172,8 @@ class CandidatoRegistroForm(FlaskForm):
     habilidades = StringField('Habilidades (separadas por coma)', validators=[Optional(), Length(max=500)])
     experiencia_anos = IntegerField('Años de Experiencia Total', validators=[Optional(), NumberRange(min=0, max=50)])
     direccion = StringField('Dirección de Domicilio', validators=[Optional(), Length(max=150)])
-    disponibilidad = SelectField('Disponibilidad', choices=[
-        ('Inmediata', 'Inmediata'),
-        ('2 semanas', '2 semanas'),
-        ('1 mes', '1 mes'),
-        ('Más de 1 mes', 'Más de 1 mes')
-    ], default='2 semanas')
+    disponibilidad = SelectField('Disponibilidad', choices=DISPONIBILIDAD_CHOICES,
+                                 default='2 semanas')
     salario_esperado = FloatField('Salario Esperado', validators=[Optional(), NumberRange(min=0)])
 
 

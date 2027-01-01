@@ -2,22 +2,27 @@ from flask import (Flask, render_template, request, redirect, url_for, flash,
                    jsonify, abort, send_from_directory, session)
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_mail import Mail, Message
+from markupsafe import Markup
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
-from werkzeug.utils import secure_filename
 from config import Config
 from database import db
 from report_generator import report_generator, create_pdf_response
 from models import (Cargo, Candidato, Postulacion, EstadisticasRRHH, Usuario,
                     Referencia, Experiencia, EstadoPipeline, PasswordReset)
-from forms import CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm, BusquedaCandidatoForm, LoginForm, RegisterForm, AdminUserForm, ReferenciaForm, ExperienciaForm, RecuperarForm, RestablecerForm
-from utils import formatear_fecha, calcular_match
+from forms import (CargoForm, CandidatoForm, CandidatoRegistroForm, PostulacionForm,
+                   BusquedaCandidatoForm, LoginForm, RegisterForm, AdminUserForm,
+                   ReferenciaForm, ExperienciaForm, RecuperarForm, RestablecerForm,
+                   DISPONIBILIDAD_CHOICES)
+from utils import formatear_fecha, formatear_fecha_ec, calcular_match
 from datetime import datetime
 from urllib.parse import urlparse
 from uuid import uuid4
 import hashlib
+import json
 import logging
 import os
+import re
 import secrets
 from functools import wraps
 
@@ -57,46 +62,77 @@ def _estados_choices():
     return [(estado.codigo, estado.descripcion) for estado in EstadoPipeline.get_all()]
 
 
-def _guardar_curriculum(curriculum_file, cedula):
-    """
-    Guarda el PDF en Config.UPLOAD_FOLDER con nombre uuid4().hex + '.pdf' y
-    registra la fila en `documentos` (id_postulacion NULL = CV de perfil).
+def _registrar_documento(cursor, cedula, nombre_original, nombre_disco):
+    """Inserta el CV de perfil en `documentos` (id_postulacion NULL)."""
+    cursor.execute("SELECT id_tipo FROM cat_tipo_documento WHERE codigo = 'CV'")
+    tipo = cursor.fetchone()
+    if not tipo:
+        raise ValueError('Catálogo cat_tipo_documento sin el tipo CV')
+    cursor.execute(
+        '''
+        INSERT INTO documentos (cedula, id_postulacion, id_tipo,
+                                nombre_archivo, ruta_archivo)
+        VALUES (%s, NULL, %s, %s, %s)
+        ''',
+        (cedula, tipo['id_tipo'], nombre_original, nombre_disco),
+    )
 
-    Compensación: si la transacción falla, borra el archivo físico.
-    Devuelve el nombre del archivo en disco, o None si no se subió nada.
-    """
+
+def _error_archivo_cv(curriculum_file):
+    """Mensaje de error del CV (tipo o tamaño), o None si es válido."""
     if not curriculum_file or not curriculum_file.filename:
         return None
     if not curriculum_file.filename.lower().endswith('.pdf'):
-        raise ValueError('Solo se permiten archivos PDF')
+        return 'El archivo debe ser un PDF'
 
     curriculum_file.seek(0, os.SEEK_END)
     file_size = curriculum_file.tell()
     curriculum_file.seek(0)
     if file_size > Config.MAX_CONTENT_LENGTH:
-        raise ValueError('El archivo debe pesar menos de 5 MB')
+        return 'El archivo no puede superar los 5 MB'
+    return None
 
-    nombre_original = secure_filename(curriculum_file.filename)
+
+def _nombre_visible_archivo(nombre):
+    """Nombre para mostrar/descargar: conserva tildes y espacios, sin rutas.
+
+    El archivo en disco siempre se llama uuid4().hex + '.pdf', así que este
+    nombre es solo para la interfaz y para el `download_name`; aun así se quita
+    cualquier componente de ruta y los caracteres de control.
+    """
+    base = os.path.basename((nombre or '').replace('\\', '/'))
+    limpio = ''.join(c for c in base if c.isprintable()).strip()
+    return limpio[:255] or 'curriculum.pdf'
+
+
+def _guardar_curriculum(curriculum_file, cedula, cursor=None):
+    """
+    Guarda el PDF en Config.UPLOAD_FOLDER con nombre uuid4().hex + '.pdf' y
+    registra la fila en `documentos` (id_postulacion NULL = CV de perfil).
+
+    Con `cursor` usa la transacción abierta por el llamador (así el perfil y el
+    CV se confirman juntos); sin él abre su propia conexión.
+    Compensación: si la escritura en `documentos` falla, borra el archivo físico.
+    Devuelve el nombre del archivo en disco, o None si no se subió nada.
+    """
+    if not curriculum_file or not curriculum_file.filename:
+        return None
+    error = _error_archivo_cv(curriculum_file)
+    if error:
+        raise ValueError(error)
+
+    nombre_original = _nombre_visible_archivo(curriculum_file.filename)
     nombre_disco = f"{uuid4().hex}.pdf"
     os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
     ruta_fisica = os.path.join(Config.UPLOAD_FOLDER, nombre_disco)
 
     curriculum_file.save(ruta_fisica)
     try:
-        with db.get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT id_tipo FROM cat_tipo_documento WHERE codigo = 'CV'")
-            tipo = cursor.fetchone()
-            if not tipo:
-                raise ValueError('Catálogo cat_tipo_documento sin el tipo CV')
-            cursor.execute(
-                '''
-                INSERT INTO documentos (cedula, id_postulacion, id_tipo,
-                                        nombre_archivo, ruta_archivo)
-                VALUES (%s, NULL, %s, %s, %s)
-                ''',
-                (cedula, tipo['id_tipo'], nombre_original, nombre_disco),
-            )
+        if cursor is not None:
+            _registrar_documento(cursor, cedula, nombre_original, nombre_disco)
+        else:
+            with db.get_connection() as conn:
+                _registrar_documento(conn.cursor(), cedula, nombre_original, nombre_disco)
     except Exception:
         try:
             os.remove(ruta_fisica)
@@ -131,6 +167,7 @@ def inject_globals():
     return {
         'colors': Config.COLORS,
         'formatear_fecha': formatear_fecha,
+        'formatear_fecha_ec': formatear_fecha_ec,
         'hoy': date.today()
     }
 
@@ -526,149 +563,800 @@ def privacidad():
     """Política de tratamiento de datos personales (LOPDP, Ecuador)."""
     return render_template('privacidad.html')
 
+# ============ ASISTENTE DE PERFIL (4 PASOS) ============
+
+MAX_EXPERIENCIAS = 3
+MAX_ESTUDIOS = 3
+MAX_REFERENCIAS = 3
+
+# `estudios.nivel_estudio` es NOT NULL y el reporte de RRHH muestra el último
+# nivel registrado, así que se ofrece una lista cerrada (no hay catálogo en BD).
+NIVELES_ESTUDIO = (
+    'Primaria',
+    'Secundaria / Bachillerato',
+    'Técnico',
+    'Tecnológico',
+    'Universitario (tercer nivel)',
+    'Posgrado (cuarto nivel)',
+)
+
+# Mismo vocabulario que ya guarda `referencias_personales.relacion`.
+RELACIONES_REFERENCIA = (
+    'Familiar',
+    'Amigo',
+    'Compañero trabajo',
+    'Jefe anterior',
+    'Otro',
+)
+
+# Paso del asistente al que pertenece cada campo (para abrir el paso del error).
+_CAMPOS_PASO = {
+    'curriculum': 1,
+    'cedula': 2, 'nombre': 2, 'apellido': 2, 'telefono': 2, 'direccion': 2,
+    'resumen': 3, 'habilidades': 3, 'experiencia_anos': 3,
+    'disponibilidad': 4, 'salario_esperado': 4,
+}
+
+# Claves con dato dentro de un bloque (para saber si está en uso).
+_CAMPOS_BLOQUE = {
+    'exp': ('empresa', 'cargo', 'fecha_inicio', 'fecha_fin', 'descripcion'),
+    'estu': ('nivel_estudio', 'titulo_obtenido', 'institucion', 'fecha_inicio',
+             'fecha_fin', 'id_estado'),
+    'ref': ('nombre', 'telefono', 'relacion'),
+}
+
+# Teléfono: solo dígitos, celular de 10 o fijo de 9.
+_PATRON_TELEFONO = r'(?:\d{9}|\d{10})'
+_MENSAJE_TELEFONO = 'Ingresa un celular de 10 dígitos o un fijo de 9'
+
+
+def _texto(valor):
+    return (valor or '').strip()
+
+
+def _fecha_iso(valor):
+    """Fecha de la BD a texto ISO para <input type="date">."""
+    return valor.isoformat() if hasattr(valor, 'isoformat') else _texto(valor)
+
+
+def _fecha_valida(valor):
+    """Texto ISO a date; None si viene vacío o mal formado."""
+    if not valor:
+        return None
+    try:
+        return datetime.strptime(valor, '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def _paso_de_campo(campo):
+    if campo.startswith('exp_') or campo.startswith('estu_'):
+        return 3
+    if campo.startswith('ref_'):
+        return 4
+    return _CAMPOS_PASO.get(campo, 1)
+
+
+def _cargo_destino(destino):
+    """Cargo activo al que apunta `next` (/vacantes/<id> o /postular/<id>)."""
+    if not destino:
+        return None
+    partes = destino.split('?', 1)[0].strip('/').split('/')
+    if len(partes) != 2 or partes[0] not in ('vacantes', 'postular') or not partes[1].isdigit():
+        return None
+    cargo = _vacante_publica(int(partes[1]))
+    if not cargo or cargo['estado'] != 'Activo':
+        return None
+    return cargo
+
+
+def _perfil_candidato(email):
+    """Fila de `candidatos` del usuario actual, o None si aún no tiene perfil."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT * FROM candidatos WHERE email = %s LIMIT 1', (email,))
+        return cursor.fetchone()
+
+
+def _telefono_candidato(cedula):
+    """Teléfono principal (tabla `telefonos`), o cadena vacía."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT numero FROM telefonos WHERE cedula = %s ORDER BY id_telefono LIMIT 1',
+                       (cedula,))
+        fila = cursor.fetchone()
+    return (fila['numero'] if fila else '') or ''
+
+
+def _telefonos_por_cedula(cedulas):
+    """{cedula: teléfono principal} para listados, con una sola consulta."""
+    cedulas = [cedula for cedula in cedulas if cedula]
+    if not cedulas:
+        return {}
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT DISTINCT ON (cedula) cedula, numero
+              FROM telefonos
+             WHERE cedula = ANY(%s)
+             ORDER BY cedula, id_telefono
+        ''', (cedulas,))
+        return {fila['cedula']: fila['numero'] for fila in cursor.fetchall()}
+
+
+def _estudios_candidato(cedula):
+    """Estudios del candidato con el estado del catálogo (los más recientes primero)."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT e.nivel_estudio, e.titulo_obtenido, e.institucion,
+                   e.fecha_inicio, e.fecha_fin, s.descripcion AS estado
+              FROM estudios e
+              LEFT JOIN cat_estado_estudio s ON s.id_estado = e.id_estado
+             WHERE e.cedula = %s
+             ORDER BY e.fecha_inicio DESC NULLS LAST, e.id_estudio DESC
+        ''', (cedula,))
+        return cursor.fetchall()
+
+
+def _cv_candidato(cedula):
+    """Nombre del último CV registrado en `documentos`, o cadena vacía."""
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT d.nombre_archivo
+              FROM documentos d
+              JOIN cat_tipo_documento t ON t.id_tipo = d.id_tipo
+             WHERE d.cedula = %s AND t.codigo = 'CV'
+             ORDER BY d.fecha_subida DESC, d.id_documento DESC
+             LIMIT 1
+        ''', (cedula,))
+        fila = cursor.fetchone()
+    return (fila['nombre_archivo'] if fila else '') or ''
+
+
+def _estados_estudio():
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT id_estado, codigo, descripcion '
+                       'FROM cat_estado_estudio ORDER BY id_estado')
+        return [dict(fila) for fila in cursor.fetchall()]
+
+
+# ---------- Bloques dinámicos (experiencia, estudios, referencias) ----------
+
+def _bloque_experiencia(fila=None):
+    fila = fila or {}
+    return {
+        'id': fila.get('id_experiencia') or '',
+        'empresa': fila.get('empresa') or '',
+        'cargo': fila.get('cargo') or '',
+        'fecha_inicio': _fecha_iso(fila.get('fecha_inicio')),
+        'fecha_fin': _fecha_iso(fila.get('fecha_fin')),
+        'actual': bool(fila.get('actual')),
+        'descripcion': fila.get('descripcion') or '',
+        'eliminar': False,
+    }
+
+
+def _bloque_estudio(fila=None):
+    fila = fila or {}
+    return {
+        'id': fila.get('id_estudio') or '',
+        'nivel_estudio': fila.get('nivel_estudio') or '',
+        'titulo_obtenido': fila.get('titulo_obtenido') or '',
+        'institucion': fila.get('institucion') or '',
+        'fecha_inicio': _fecha_iso(fila.get('fecha_inicio')),
+        'fecha_fin': _fecha_iso(fila.get('fecha_fin')),
+        'id_estado': str(fila.get('id_estado') or ''),
+        'eliminar': False,
+    }
+
+
+def _bloque_referencia(fila=None):
+    fila = fila or {}
+    return {
+        'id': fila.get('id') or '',
+        'nombre': fila.get('nombre') or '',
+        'telefono': fila.get('telefono') or '',
+        'relacion': fila.get('relacion') or '',
+        'eliminar': False,
+    }
+
+
+def _bloques_vacios():
+    return {
+        'exp': [_bloque_experiencia() for _ in range(MAX_EXPERIENCIAS)],
+        'estu': [_bloque_estudio() for _ in range(MAX_ESTUDIOS)],
+        'ref': [_bloque_referencia() for _ in range(MAX_REFERENCIAS)],
+    }
+
+
+def _con_visibilidad(bloques):
+    """Marca qué bloques se muestran (tiene datos o ya existe en la BD)."""
+    for clave, campos in _CAMPOS_BLOQUE.items():
+        for bloque in bloques[clave]:
+            bloque['visible'] = not bloque['eliminar'] and bool(
+                bloque['id'] or bloque.get('actual')
+                or any(_texto(bloque.get(campo)) for campo in campos))
+    return bloques
+
+
+def _bloques_desde_bd(perfil):
+    bloques = _bloques_vacios()
+    if not perfil:
+        return bloques
+
+    cedula = perfil['cedula']
+    with db.get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT id_experiencia, empresa, cargo, fecha_inicio, fecha_fin, actual, descripcion
+              FROM experiencias
+             WHERE cedula = %s
+             ORDER BY fecha_inicio DESC, id_experiencia
+        ''', (cedula,))
+        for i, fila in enumerate(cursor.fetchall()[:MAX_EXPERIENCIAS]):
+            bloques['exp'][i] = _bloque_experiencia(fila)
+
+        cursor.execute('''
+            SELECT id_estudio, nivel_estudio, titulo_obtenido, institucion,
+                   fecha_inicio, fecha_fin, id_estado
+              FROM estudios
+             WHERE cedula = %s
+             ORDER BY id_estudio
+        ''', (cedula,))
+        for i, fila in enumerate(cursor.fetchall()[:MAX_ESTUDIOS]):
+            bloques['estu'][i] = _bloque_estudio(fila)
+
+        cursor.execute('''
+            SELECT id, nombre, telefono, relacion
+              FROM referencias_personales
+             WHERE cedula = %s
+             ORDER BY id
+        ''', (cedula,))
+        for i, fila in enumerate(cursor.fetchall()[:MAX_REFERENCIAS]):
+            bloques['ref'][i] = _bloque_referencia(fila)
+
+    return _con_visibilidad(bloques)
+
+
+def _bloques_desde_formulario(form_data):
+    """Reconstruye los bloques con lo enviado (no se pierde nada al fallar)."""
+    bloques = {'exp': [], 'estu': [], 'ref': []}
+    for i in range(MAX_EXPERIENCIAS):
+        bloques['exp'].append({
+            'id': _texto(form_data.get(f'exp_{i}-id')),
+            'empresa': _texto(form_data.get(f'exp_{i}-empresa')),
+            'cargo': _texto(form_data.get(f'exp_{i}-cargo')),
+            'fecha_inicio': _texto(form_data.get(f'exp_{i}-fecha_inicio')),
+            'fecha_fin': _texto(form_data.get(f'exp_{i}-fecha_fin')),
+            'actual': form_data.get(f'exp_{i}-actual') == 'y',
+            'descripcion': _texto(form_data.get(f'exp_{i}-descripcion')),
+            'eliminar': form_data.get(f'exp_{i}-eliminar') == '1',
+        })
+    for i in range(MAX_ESTUDIOS):
+        bloques['estu'].append({
+            'id': _texto(form_data.get(f'estu_{i}-id')),
+            'nivel_estudio': _texto(form_data.get(f'estu_{i}-nivel_estudio')),
+            'titulo_obtenido': _texto(form_data.get(f'estu_{i}-titulo_obtenido')),
+            'institucion': _texto(form_data.get(f'estu_{i}-institucion')),
+            'fecha_inicio': _texto(form_data.get(f'estu_{i}-fecha_inicio')),
+            'fecha_fin': _texto(form_data.get(f'estu_{i}-fecha_fin')),
+            'id_estado': _texto(form_data.get(f'estu_{i}-id_estado')),
+            'eliminar': form_data.get(f'estu_{i}-eliminar') == '1',
+        })
+    for i in range(MAX_REFERENCIAS):
+        bloques['ref'].append({
+            'id': _texto(form_data.get(f'ref_{i}-id')),
+            'nombre': _texto(form_data.get(f'ref_{i}-nombre')),
+            'telefono': _texto(form_data.get(f'ref_{i}-telefono')),
+            'relacion': _texto(form_data.get(f'ref_{i}-relacion')),
+            'eliminar': form_data.get(f'ref_{i}-eliminar') == '1',
+        })
+    return _con_visibilidad(bloques)
+
+
+# ---------- Validación ----------
+
+def _mensaje_wtforms(mensaje):
+    """Traduce los mensajes por defecto de WTForms (vienen en inglés)."""
+    traducciones = {
+        'This field is required.': 'Este campo es obligatorio',
+        'Not a valid float value.': 'Ingresa un monto válido (solo números)',
+        'Not a valid integer value.': 'Ingresa un número entero',
+        'Not a valid choice.': 'Selecciona una opción válida',
+    }
+    if mensaje in traducciones:
+        return traducciones[mensaje]
+    if mensaje.startswith('Number must be at least'):
+        return 'El valor no puede ser negativo'
+    if mensaje.startswith('Number must be between'):
+        return 'El valor está fuera del rango permitido'
+    if mensaje.startswith('Field must be between'):
+        return 'La longitud del texto no es válida'
+    if mensaje.startswith('Field must be at least'):
+        return 'El texto es demasiado corto'
+    if mensaje.startswith('Field must be at most'):
+        return 'El texto es demasiado largo'
+    return mensaje
+
+
+def _errores_wtforms(form):
+    errores = {}
+    for campo, mensajes in form.errors.items():
+        if campo == 'csrf_token':
+            errores['_general'] = 'Tu sesión expiró. Revisa los datos y vuelve a enviar.'
+            continue
+        errores[campo] = _mensaje_wtforms(mensajes[0])
+    return errores
+
+
+def _validar_experiencias(form_data, errores):
+    for i in range(MAX_EXPERIENCIAS):
+        if form_data.get(f'exp_{i}-eliminar') == '1':
+            continue
+        empresa = _texto(form_data.get(f'exp_{i}-empresa'))
+        cargo = _texto(form_data.get(f'exp_{i}-cargo'))
+        inicio = _texto(form_data.get(f'exp_{i}-fecha_inicio'))
+        fin = _texto(form_data.get(f'exp_{i}-fecha_fin'))
+        if not any((empresa, cargo, inicio, fin)):
+            continue
+
+        if not empresa:
+            errores[f'exp_{i}-empresa'] = 'Indica la empresa'
+        if not cargo:
+            errores[f'exp_{i}-cargo'] = 'Indica el cargo'
+
+        inicio_dt = _fecha_valida(inicio)
+        fin_dt = _fecha_valida(fin)
+        if not inicio:
+            errores[f'exp_{i}-fecha_inicio'] = 'Indica la fecha de inicio'
+        elif not inicio_dt:
+            errores[f'exp_{i}-fecha_inicio'] = 'Fecha no válida'
+        if fin and not fin_dt:
+            errores[f'exp_{i}-fecha_fin'] = 'Fecha no válida'
+        elif inicio_dt and fin_dt and fin_dt < inicio_dt:
+            errores[f'exp_{i}-fecha_fin'] = 'El inicio no puede ser posterior al fin'
+
+
+def _validar_estudios(form_data, errores, estados_validos):
+    for i in range(MAX_ESTUDIOS):
+        if form_data.get(f'estu_{i}-eliminar') == '1':
+            continue
+        nivel = _texto(form_data.get(f'estu_{i}-nivel_estudio'))
+        titulo = _texto(form_data.get(f'estu_{i}-titulo_obtenido'))
+        institucion = _texto(form_data.get(f'estu_{i}-institucion'))
+        inicio = _texto(form_data.get(f'estu_{i}-fecha_inicio'))
+        fin = _texto(form_data.get(f'estu_{i}-fecha_fin'))
+        estado = _texto(form_data.get(f'estu_{i}-id_estado'))
+        if not any((nivel, titulo, institucion, inicio, fin)):
+            continue
+
+        if not nivel:
+            errores[f'estu_{i}-nivel_estudio'] = 'Selecciona el nivel de estudio'
+        elif nivel not in NIVELES_ESTUDIO:
+            errores[f'estu_{i}-nivel_estudio'] = 'Selecciona un nivel de estudio válido'
+
+        if estado and estado not in estados_validos:
+            errores[f'estu_{i}-id_estado'] = 'Selecciona un estado válido'
+
+        inicio_dt = _fecha_valida(inicio)
+        fin_dt = _fecha_valida(fin)
+        if inicio and not inicio_dt:
+            errores[f'estu_{i}-fecha_inicio'] = 'Fecha no válida'
+        if fin and not fin_dt:
+            errores[f'estu_{i}-fecha_fin'] = 'Fecha no válida'
+        elif inicio_dt and fin_dt and fin_dt < inicio_dt:
+            errores[f'estu_{i}-fecha_fin'] = 'El inicio no puede ser posterior al fin'
+
+
+def _validar_referencias(form_data, errores):
+    for i in range(MAX_REFERENCIAS):
+        if form_data.get(f'ref_{i}-eliminar') == '1':
+            continue
+        nombre = _texto(form_data.get(f'ref_{i}-nombre'))
+        telefono = _texto(form_data.get(f'ref_{i}-telefono'))
+        relacion = _texto(form_data.get(f'ref_{i}-relacion'))
+        if not any((nombre, telefono, relacion)):
+            continue
+
+        if not nombre:
+            errores[f'ref_{i}-nombre'] = 'Indica el nombre completo'
+        if not telefono:
+            errores[f'ref_{i}-telefono'] = 'Indica el teléfono'
+        elif not re.fullmatch(_PATRON_TELEFONO, telefono):
+            errores[f'ref_{i}-telefono'] = _MENSAJE_TELEFONO
+        if not relacion:
+            errores[f'ref_{i}-relacion'] = 'Selecciona el tipo de referencia'
+        elif relacion not in RELACIONES_REFERENCIA:
+            errores[f'ref_{i}-relacion'] = 'Selecciona un tipo de referencia válido'
+
+
+def _validar_asistente(form, perfil):
+    """Errores de todo el asistente: {campo: mensaje}."""
+    form_data = request.form
+    errores = _errores_wtforms(form)
+
+    # La cédula identifica al candidato: no puede pertenecer a otra cuenta.
+    cedula = _texto(form.cedula.data)
+    if cedula and not perfil and 'cedula' not in errores:
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('SELECT email FROM candidatos WHERE cedula = %s LIMIT 1', (cedula,))
+            fila = cursor.fetchone()
+        if fila and (fila['email'] or '').lower() != (current_user.email or '').lower():
+            errores['cedula'] = 'Esta cédula ya está registrada con otra cuenta'
+
+    telefono = _texto(form_data.get('telefono'))
+    if not telefono:
+        errores['telefono'] = 'El teléfono es obligatorio'
+    elif not re.fullmatch(_PATRON_TELEFONO, telefono):
+        errores['telefono'] = _MENSAJE_TELEFONO
+
+    if not _texto(form.disponibilidad.data):
+        errores['disponibilidad'] = 'Selecciona tu disponibilidad'
+
+    archivo = request.files.get('curriculum')
+    error_cv = _error_archivo_cv(archivo)
+    if error_cv:
+        errores['curriculum'] = error_cv
+    elif not perfil and not archivo:
+        errores['curriculum'] = 'Adjunta tu hoja de vida en PDF'
+
+    _validar_experiencias(form_data, errores)
+    _validar_estudios(form_data, errores,
+                      {str(estado['id_estado']) for estado in _estados_estudio()})
+    _validar_referencias(form_data, errores)
+    return errores
+
+
+# ---------- Persistencia ----------
+
+def _guardar_telefono(cursor, cedula, numero):
+    """Actualiza el teléfono principal o lo crea. No borra teléfonos extra."""
+    if not numero:
+        return
+    cursor.execute('SELECT id_telefono FROM telefonos WHERE cedula = %s ORDER BY id_telefono LIMIT 1',
+                   (cedula,))
+    fila = cursor.fetchone()
+    if fila:
+        cursor.execute('UPDATE telefonos SET numero = %s WHERE id_telefono = %s',
+                       (numero, fila['id_telefono']))
+    else:
+        cursor.execute("INSERT INTO telefonos (cedula, numero, tipo) VALUES (%s, %s, 'Celular')",
+                       (cedula, numero))
+
+
+def _id_bloque(bloque, existentes):
+    """Id entero del bloque si existe en la BD, si no None."""
+    valor = str(bloque.get('id') or '')
+    return int(valor) if valor.isdigit() and int(valor) in existentes else None
+
+
+def _sincronizar_experiencias(cursor, cedula, bloques):
+    """Actualiza, inserta y borra solo lo que el candidato quitó explícitamente."""
+    cursor.execute('SELECT id_experiencia FROM experiencias WHERE cedula = %s', (cedula,))
+    existentes = {fila['id_experiencia'] for fila in cursor.fetchall()}
+
+    for bloque in bloques:
+        id_bloque = _id_bloque(bloque, existentes)
+        if bloque['eliminar']:
+            if id_bloque:
+                cursor.execute('DELETE FROM experiencias WHERE id_experiencia = %s AND cedula = %s',
+                               (id_bloque, cedula))
+            continue
+        if not bloque['empresa'] and not bloque['cargo']:
+            continue
+
+        valores = (
+            bloque['empresa'],
+            bloque['cargo'],
+            _fecha_valida(bloque['fecha_inicio']),
+            None if bloque['actual'] else _fecha_valida(bloque['fecha_fin']),
+            bloque['actual'],
+            bloque['descripcion'],
+        )
+        if id_bloque:
+            cursor.execute('''
+                UPDATE experiencias
+                   SET empresa = %s, cargo = %s, fecha_inicio = %s, fecha_fin = %s,
+                       actual = %s, descripcion = %s
+                 WHERE id_experiencia = %s AND cedula = %s
+            ''', valores + (id_bloque, cedula))
+        else:
+            cursor.execute('''
+                INSERT INTO experiencias (empresa, cargo, fecha_inicio, fecha_fin,
+                                          actual, descripcion, cedula)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ''', valores + (cedula,))
+
+
+def _sincronizar_estudios(cursor, cedula, bloques):
+    cursor.execute('SELECT id_estudio FROM estudios WHERE cedula = %s', (cedula,))
+    existentes = {fila['id_estudio'] for fila in cursor.fetchall()}
+
+    for bloque in bloques:
+        id_bloque = _id_bloque(bloque, existentes)
+        if bloque['eliminar']:
+            if id_bloque:
+                cursor.execute('DELETE FROM estudios WHERE id_estudio = %s AND cedula = %s',
+                               (id_bloque, cedula))
+            continue
+        if not bloque['nivel_estudio']:
+            continue
+
+        estado = bloque['id_estado'] if str(bloque['id_estado']).isdigit() else None
+        valores = (
+            bloque['nivel_estudio'],
+            bloque['titulo_obtenido'] or None,
+            bloque['institucion'] or None,
+            _fecha_valida(bloque['fecha_inicio']),
+            _fecha_valida(bloque['fecha_fin']),
+            int(estado) if estado else None,
+        )
+        if id_bloque:
+            cursor.execute('''
+                UPDATE estudios
+                   SET nivel_estudio = %s, titulo_obtenido = %s, institucion = %s,
+                       fecha_inicio = %s, fecha_fin = %s, id_estado = %s
+                 WHERE id_estudio = %s AND cedula = %s
+            ''', valores + (id_bloque, cedula))
+        else:
+            cursor.execute('''
+                INSERT INTO estudios (nivel_estudio, titulo_obtenido, institucion,
+                                      fecha_inicio, fecha_fin, id_estado, cedula)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ''', valores + (cedula,))
+
+
+def _sincronizar_referencias(cursor, cedula, bloques):
+    cursor.execute('SELECT id FROM referencias_personales WHERE cedula = %s', (cedula,))
+    existentes = {fila['id'] for fila in cursor.fetchall()}
+
+    for bloque in bloques:
+        id_bloque = _id_bloque(bloque, existentes)
+        if bloque['eliminar']:
+            if id_bloque:
+                cursor.execute(
+                    'DELETE FROM referencias_personales WHERE id = %s AND cedula = %s',
+                    (id_bloque, cedula))
+            continue
+        if not bloque['nombre']:
+            continue
+
+        # `descripcion` (contestación) es de uso interno: si la fila ya existía
+        # se conserva tal cual y en las nuevas queda en su valor por defecto.
+        if id_bloque:
+            cursor.execute('''
+                UPDATE referencias_personales
+                   SET nombre = %s, telefono = %s, relacion = %s
+                 WHERE id = %s AND cedula = %s
+            ''', (bloque['nombre'], bloque['telefono'], bloque['relacion'],
+                  id_bloque, cedula))
+        else:
+            cursor.execute('''
+                INSERT INTO referencias_personales (nombre, telefono, relacion, cedula)
+                VALUES (%s, %s, %s, %s)
+            ''', (bloque['nombre'], bloque['telefono'], bloque['relacion'], cedula))
+
+
+def _registrar_postulacion(cursor, cedula, id_cargo):
+    """Crea la postulación si no existe. True solo si se creó ahora."""
+    cursor.execute('SELECT 1 FROM postulaciones WHERE cedula = %s AND id_cargo = %s LIMIT 1',
+                   (cedula, id_cargo))
+    if cursor.fetchone():
+        return False
+    cursor.execute('''
+        INSERT INTO postulaciones (cedula, id_cargo, estado, fuente_reclutamiento)
+        VALUES (%s, %s, 'recibido', 'Web corporativa')
+        ON CONFLICT DO NOTHING
+    ''', (cedula, id_cargo))
+    return cursor.rowcount > 0
+
+
+def _guardar_asistente(perfil, cargo, form, bloques, archivo_cv, sin_experiencia=False):
+    """Guarda perfil, teléfono, experiencia, estudios, referencias, CV y postulación.
+
+    Todo va en una sola transacción. Devuelve True si la postulación al cargo de
+    destino quedó creada en esta llamada.
+    """
+    cedula = perfil['cedula'] if perfil else _texto(form.cedula.data)
+    habilidades = [h.strip() for h in _texto(form.habilidades.data).split(',') if h.strip()]
+    salario = form.salario_esperado.data
+    # "No tengo experiencia" manda: los años se guardan en 0 aunque el campo
+    # conserve un valor previo (queda oculto en el paso 3).
+    experiencia_anos = 0 if sin_experiencia else (form.experiencia_anos.data or 0)
+
+    datos = (
+        _texto(form.nombre.data),
+        _texto(form.apellido.data),
+        current_user.email,
+        _texto(form.resumen.data),
+        json.dumps(habilidades, ensure_ascii=False) if habilidades else '[]',
+        experiencia_anos,
+        _texto(form.direccion.data),
+        form.disponibilidad.data,
+        float(salario) if salario is not None else None,
+    )
+
+    nombre_cv = None
+    try:
+        with db.get_connection() as conn:
+            cursor = conn.cursor()
+
+            if perfil:
+                cursor.execute('''
+                    UPDATE candidatos
+                       SET nombre = %s, apellido = %s, email = %s, resumen = %s,
+                           habilidades = %s, experiencia_anos = %s, direccion = %s,
+                           disponibilidad = %s, salario_esperado = %s
+                     WHERE cedula = %s
+                ''', datos + (cedula,))
+            else:
+                cursor.execute('''
+                    INSERT INTO candidatos (nombre, apellido, email, resumen, habilidades,
+                                            experiencia_anos, direccion, disponibilidad,
+                                            salario_esperado, cedula)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ''', datos + (cedula,))
+
+            _guardar_telefono(cursor, cedula, _texto(request.form.get('telefono')))
+            if not sin_experiencia:
+                _sincronizar_experiencias(cursor, cedula, bloques['exp'])
+            _sincronizar_estudios(cursor, cedula, bloques['estu'])
+            _sincronizar_referencias(cursor, cedula, bloques['ref'])
+            nombre_cv = _guardar_curriculum(archivo_cv, cedula, cursor)
+
+            if cargo:
+                return _registrar_postulacion(cursor, cedula, cargo['id_cargo'])
+            return False
+    except Exception:
+        # Si la transacción se cae después de escribir el PDF, se borra el
+        # archivo para no dejar huérfanos en UPLOAD_FOLDER.
+        if nombre_cv:
+            try:
+                os.remove(os.path.join(Config.UPLOAD_FOLDER, nombre_cv))
+            except OSError:
+                pass
+        raise
+
+
+# ---------- Render ----------
+
+def _precargar_asistente(form, perfil):
+    if not perfil:
+        form.disponibilidad.data = ''
+        return
+    candidato = Candidato.from_row(perfil)
+    form.cedula.data = candidato.cedula
+    form.nombre.data = candidato.nombre
+    form.apellido.data = candidato.apellido
+    form.direccion.data = candidato.direccion
+    form.resumen.data = candidato.resumen
+    form.habilidades.data = ', '.join(candidato.habilidades)
+    form.experiencia_anos.data = candidato.experiencia_anos
+    form.disponibilidad.data = candidato.disponibilidad or ''
+    form.salario_esperado.data = candidato.salario_esperado or None
+
+
+def _render_asistente(perfil, cargo, destino, *, form=None, bloques=None, errores=None,
+                      paso=1, sin_experiencia=False, telefono='', precargar=False,
+                      restaurar_borrador=False, status=200):
+    """Renderiza el asistente (también desde el manejador de 413)."""
+    form = form or CandidatoRegistroForm()
+    form.disponibilidad.choices = [('', 'Selecciona una opción'), *DISPONIBILIDAD_CHOICES]
+    if precargar or not form.is_submitted():
+        _precargar_asistente(form, perfil)
+
+    html = render_template(
+        'candidato/completar_perfil.html',
+        form=form,
+        cargo=cargo,
+        perfil=perfil,
+        bloques=bloques or _bloques_desde_bd(perfil),
+        errores=errores or {},
+        paso=paso,
+        sin_experiencia=sin_experiencia,
+        telefono=telefono,
+        cv_nombre=_cv_candidato(perfil['cedula']) if perfil else '',
+        estados_estudio=_estados_estudio(),
+        niveles_estudio=NIVELES_ESTUDIO,
+        relaciones=RELACIONES_REFERENCIA,
+        next_url=destino,
+        accion_final='Enviar postulación' if cargo else 'Guardar perfil',
+        max_experiencias=MAX_EXPERIENCIAS,
+        max_estudios=MAX_ESTUDIOS,
+        max_referencias=MAX_REFERENCIAS,
+        restaurar_borrador=restaurar_borrador,
+    )
+    return html, status
+
+
+@app.errorhandler(413)
+def _archivo_demasiado_grande(_error):
+    """MAX_CONTENT_LENGTH corta la petición antes de la vista: se avisa en el paso 1.
+
+    No se puede leer `request.form`/`request.values` aquí: el cuerpo se descartó
+    al superar el límite y volvería a lanzar 413. El `next` se toma de la query.
+    """
+    if request.endpoint != 'completar_perfil_candidato' or not current_user.is_authenticated:
+        return 'El archivo supera el tamaño permitido (5 MB)', 413
+
+    destino = request.args.get('next')
+    destino = destino if is_safe_url(destino) else None
+
+    return _render_asistente(
+        _perfil_candidato(current_user.email),
+        _cargo_destino(destino),
+        destino,
+        # formdata=None evita que el formulario vuelva a leer el cuerpo (413).
+        form=CandidatoRegistroForm(formdata=None),
+        errores={'curriculum': 'El archivo no puede superar los 5 MB'},
+        paso=1,
+        precargar=True,
+        restaurar_borrador=True,
+        status=413,
+    )
+
+
 @app.route('/completar-perfil', methods=['GET', 'POST'])
 @login_required
 @require_role(['candidato'])
 def completar_perfil_candidato():
-    """Formulario unificado para que un candidato complete su perfil"""
+    """Asistente de 4 pasos: CV, datos básicos, experiencia/estudios y envío."""
+    destino = _destino_seguro()
+    cargo = _cargo_destino(destino)
+    perfil = _perfil_candidato(current_user.email)
+
+    if request.method == 'GET':
+        return _render_asistente(perfil, cargo, destino,
+                                 telefono=_telefono_candidato(perfil['cedula']) if perfil else '')
+
     form = CandidatoRegistroForm()
-    
-    # Crear formularios de referencias y experiencias (3 cada uno)
-    referencias_forms = [ReferenciaForm(prefix=f'ref_{i}') for i in range(3)]
-    experiencias_forms = [ExperienciaForm(prefix=f'exp_{i}') for i in range(3)]
-    
-    # Verificar si el usuario ya tiene un perfil
-    candidato = None
-    referencias = []
-    experiencias = []
-    
-    with db.get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT * FROM candidatos WHERE email = %s', (current_user.email,))
-        resultado = cursor.fetchone()
-        if resultado:
-            candidato = Candidato.from_row(resultado)
-            
-            # Cargar referencias existentes
-            cursor.execute('''
-                SELECT id, nombre, telefono, relacion, descripcion 
-                FROM referencias_personales 
-                WHERE cedula = %s 
-                ORDER BY id
-            ''', (candidato.cedula,))
-            referencias = [Referencia.from_row(r) for r in cursor.fetchall()]
-            
-            # Cargar experiencias existentes
-            cursor.execute('''
-                SELECT id_experiencia, empresa, cargo, descripcion, fecha_inicio, fecha_fin, actual
-                FROM experiencias 
-                WHERE cedula = %s 
-                ORDER BY id_experiencia
-            ''', (candidato.cedula,))
-            experiencias = [Experiencia.from_row(r) for r in cursor.fetchall()]
-            
-            # Pre-llenar el formulario con los datos del candidato
-            if candidato and request.method == 'GET':
-                form.cedula.data = candidato.cedula
-                form.nombre.data = candidato.nombre
-                form.apellido.data = candidato.apellido
-                form.direccion.data = candidato.direccion
-                form.resumen.data = candidato.resumen
-                form.habilidades.data = ', '.join(candidato.habilidades) if candidato.habilidades else ''
-                form.experiencia_anos.data = candidato.experiencia_anos
-                form.disponibilidad.data = candidato.disponibilidad
-                form.salario_esperado.data = candidato.salario_esperado
-    
-    if request.method == 'POST':
-        if form.validate_on_submit():
-            try:
-                # Crear o actualizar candidato
-                if not candidato:
-                    candidato = Candidato(
-                        cedula=form.cedula.data,
-                        nombre=form.nombre.data,
-                        apellido=form.apellido.data,
-                        email=current_user.email,
-                        resumen=form.resumen.data,
-                        habilidades=[h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else [],
-                        experiencia_anos=form.experiencia_anos.data or 0,
-                        direccion=form.direccion.data,
-                        disponibilidad=form.disponibilidad.data,
-                        salario_esperado=form.salario_esperado.data or 0.0
-                    )
-                else:
-                    # Actualizar datos existentes
-                    candidato.nombre = form.nombre.data
-                    candidato.apellido = form.apellido.data
-                    candidato.resumen = form.resumen.data
-                    candidato.habilidades = [h.strip() for h in form.habilidades.data.split(',')] if form.habilidades.data else []
-                    candidato.experiencia_anos = form.experiencia_anos.data or 0
-                    candidato.direccion = form.direccion.data
-                    candidato.disponibilidad = form.disponibilidad.data
-                    candidato.salario_esperado = form.salario_esperado.data or 0.0
-                
-                candidato.save()
-                
-                # Eliminar referencias y experiencias antiguas para reemplazarlas
-                with db.get_connection() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute('DELETE FROM referencias_personales WHERE cedula = %s', (candidato.cedula,))
-                    cursor.execute('DELETE FROM experiencias WHERE cedula = %s', (candidato.cedula,))
-                
-                # Guardar referencias
-                for i in range(3):
-                    if request.form.get(f'ref_{i}-nombre_completo'):
-                        ref = Referencia(
-                            cedula=candidato.cedula,
-                            nombre=request.form.get(f'ref_{i}-nombre_completo'),
-                            telefono=request.form.get(f'ref_{i}-telefono'),
-                            relacion=request.form.get(f'ref_{i}-tipo_referencia', 'Amigo'),
-                            descripcion=request.form.get(f'ref_{i}-contestacion', 'No aplica')
-                        )
-                        ref.save()
-                
-                # Guardar experiencias
-                for i in range(3):
-                    if request.form.get(f'exp_{i}-empresa'):
-                        fecha_inicio = request.form.get(f'exp_{i}-fecha_inicio')
-                        fecha_fin = request.form.get(f'exp_{i}-fecha_fin') or None
-                        
-                        exp = Experiencia(
-                            cedula=candidato.cedula,
-                            empresa=request.form.get(f'exp_{i}-empresa'),
-                            cargo=request.form.get(f'exp_{i}-cargo'),
-                            fecha_inicio=datetime.strptime(fecha_inicio, '%Y-%m-%d').date() if fecha_inicio else None,
-                            fecha_fin=datetime.strptime(fecha_fin, '%Y-%m-%d').date() if fecha_fin else None,
-                            actual=request.form.get(f'exp_{i}-actual') == 'y',
-                            descripcion=request.form.get(f'exp_{i}-descripcion', '')
-                        )
-                        exp.save()
-                
-                # Manejar archivo de currículum
-                _guardar_curriculum(request.files.get('curriculum'), candidato.cedula)
-                
-                flash(' Perfil de candidato completado exitosamente', 'success')
-                siguiente = _destino_seguro()
-                if siguiente:
-                    return redirect(siguiente)
-                return redirect(url_for('vacantes_publicas'))
-                
-            except Exception as e:
-                flash(f'Error al guardar: {str(e)}', 'error')
+    form.disponibilidad.choices = [('', 'Selecciona una opción'), *DISPONIBILIDAD_CHOICES]
+    form.validate()
+
+    bloques = _bloques_desde_formulario(request.form)
+    errores = _validar_asistente(form, perfil)
+    paso = min((_paso_de_campo(campo) for campo in errores), default=1)
+    sin_experiencia = request.form.get('sin_experiencia') == 'y'
+
+    if not errores:
+        try:
+            creada = _guardar_asistente(perfil, cargo, form, bloques,
+                                        request.files.get('curriculum'),
+                                        sin_experiencia)
+        except ValueError as exc:
+            errores['curriculum'] = str(exc)
+            paso = 1
+        except Exception:
+            logger.exception('Error guardando el perfil del candidato')
+            errores['_general'] = 'No pudimos guardar tu perfil. Intenta de nuevo en unos minutos.'
+            paso = 1
         else:
-            # Mostrar errores de validación si existen
-            for field_name, field_errors in form.errors.items():
-                for error in field_errors:
-                    flash(f'Error en {field_name}: {error}', 'error')
-    
-    return render_template('candidato/completar_perfil.html', 
-                         form=form, 
-                         referencias_forms=referencias_forms,
-                         experiencias_forms=experiencias_forms,
-                         candidato=candidato,
-                         referencias=referencias,
-                         experiencias=experiencias,
-                         titulo='Completar Perfil')
+            enlace = url_for('mis_postulaciones')
+            if cargo and creada:
+                flash(Markup('¡Postulación enviada a <strong>{}</strong>!')
+                      .format(cargo['nombre']), 'success')
+            elif cargo:
+                flash(Markup('Tu perfil quedó actualizado; ya tenías una postulación a '
+                             '<strong>{}</strong>.').format(cargo['nombre']), 'success')
+            else:
+                flash('¡Perfil guardado! Ya puedes postularte a las vacantes.', 'success')
+            return redirect(enlace if cargo else url_for('cargos_candidato'))
+
+    return _render_asistente(
+        perfil, cargo, destino,
+        form=form,
+        bloques=bloques,
+        errores=errores,
+        paso=paso,
+        sin_experiencia=request.form.get('sin_experiencia') == 'y',
+        telefono=_texto(request.form.get('telefono')),
+        status=422,
+    )
+
 
 # ============ RUTAS CANDIDATOS - Ver cargos y postulase ============
 @app.route('/cargos-disponibles')
@@ -919,13 +1607,17 @@ def lista_candidatos():
         busqueda=busqueda, 
         disponibilidad=disponibilidad
     )
-    
+
+    telefonos = _telefonos_por_cedula(
+        [candidato.cedula for candidato in paginated_data['candidatos']])
+
     return render_template('candidatos/lista.html', 
                          **paginated_data,
                          form_busqueda=form_busqueda,
                          activo=activo,
                          busqueda=busqueda,
-                         disponibilidad=disponibilidad)
+                         disponibilidad=disponibilidad,
+                         telefonos=telefonos)
 
 @app.route('/candidato/actualizar-perfil', methods=['GET', 'POST'])
 @login_required
@@ -1055,7 +1747,11 @@ def detalle_candidato(cedula):
     # Cargar postulaciones del candidato
     postulaciones = Postulacion.get_por_candidato(cedula)
     
-    return render_template('candidatos/detalle.html', candidato=candidato, postulaciones=postulaciones)
+    return render_template('candidatos/detalle.html',
+                           candidato=candidato,
+                           postulaciones=postulaciones,
+                           telefono=_telefono_candidato(cedula),
+                           estudios=_estudios_candidato(cedula))
 
 @app.route('/candidatos/nuevo', methods=['GET', 'POST'])
 @login_required
@@ -1366,7 +2062,8 @@ def detalle_postulacion(id):
     siguientes_estados = EstadoPipeline.get_siguientes_estados(postulacion.estado)
     return render_template('postulaciones/detalle.html', 
                          postulacion=postulacion,
-                         siguientes_estados=siguientes_estados)
+                         siguientes_estados=siguientes_estados,
+                         telefono=_telefono_candidato(postulacion.cedula))
 
 @app.route('/postulaciones/<int:id>/editar', methods=['POST'])
 @login_required

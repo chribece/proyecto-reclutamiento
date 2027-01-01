@@ -12,6 +12,7 @@
             </h1>
             <p style="color: #666;">
                 <i class="fas fa-envelope"></i> {{ candidato.email }} |
+                <i class="fas fa-phone"></i> {{ telefono or 'Sin teléfono' }} |
                 <i class="fas fa-map-marker-alt"></i> {{ candidato.direccion or 'Dirección no especificada' }}
             </p>
         </div>
@@ -43,7 +44,23 @@
 
                 <div style="margin-bottom: 1.5rem;">
                     <h4 style="color: var(--color-secondary); margin-bottom: 0.5rem;">Educación</h4>
-                    <p><i class="fas fa-graduation-cap"></i> —</p>
+                    {% if estudios %}
+                    <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.85rem;">
+                        {% for estudio in estudios %}
+                        <li>
+                            <strong>{{ estudio.nivel_estudio }}</strong>{% if estudio.titulo_obtenido %} — {{ estudio.titulo_obtenido }}{% endif %}
+                            {% if estudio.institucion %}
+                            <br><span style="color: #666;"><i class="fas fa-building-columns"></i> {{ estudio.institucion }}</span>
+                            {% endif %}
+                            <br><small style="color: #999;">
+                                {% if estudio.fecha_inicio %}{{ estudio.fecha_inicio.strftime('%m/%Y') }}{% if estudio.fecha_fin %} – {{ estudio.fecha_fin.strftime('%m/%Y') }}{% endif %}{% elif estudio.fecha_fin %}Hasta {{ estudio.fecha_fin.strftime('%m/%Y') }}{% else %}Sin fechas{% endif %}{% if estudio.estado %} · {{ estudio.estado }}{% endif %}
+                            </small>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p style="color: #999; margin: 0;"><i class="fas fa-graduation-cap"></i> Sin estudios registrados</p>
+                    {% endif %}
                 </div>
 
                 <div>
@@ -113,6 +130,11 @@
                     <h3 class="card-title">Contacto</h3>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    {% if telefono %}
+                    <a href="tel:{{ telefono }}" class="btn btn-secondary" style="justify-content: center;">
+                        <i class="fas fa-phone"></i> {{ telefono }}
+                    </a>
+                    {% endif %}
                     <a href="mailto:{{ candidato.email }}" class="btn btn-primary" style="justify-content: center;">
                         <i class="fas fa-envelope"></i> Enviar Email
                     </a>

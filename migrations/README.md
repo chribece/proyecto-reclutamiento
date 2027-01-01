@@ -8,10 +8,12 @@ Los scripts son **idempotentes**: se pueden reaplicar sin duplicar datos ni fall
 | `001_schema_postgres.sql` | DDL de las 17 tablas, FKs e índices | `CREATE TABLE/INDEX IF NOT EXISTS` |
 | `002_seed_postgres.sql` | Datos maestros (roles, sucursales, catálogos) | `ON CONFLICT ... DO NOTHING` |
 | `003_banco_talento.sql` | Banco de Talento: `postulaciones.tipo_postulacion`, `id_cargo` nullable e índices únicos parciales | `ADD COLUMN IF NOT EXISTS`, `DROP ... IF EXISTS`, `DO $$ ... $$` |
+| `004_password_resets.sql` | Recuperación de contraseña: tabla `password_resets` (hash SHA-256, un solo uso, caducidad) | `CREATE TABLE/INDEX IF NOT EXISTS` |
 
-`003` **no crea tablas**: el esquema sigue teniendo 17 tablas.
+`003` **no crea tablas**: el esquema sigue teniendo 17 tablas. `004` añade una
+tabla nueva (18) para los tokens de recuperación de contraseña.
 
-Los tres están envueltos en `BEGIN; ... COMMIT;`: si un statement falla, la
+Los scripts están envueltos en `BEGIN; ... COMMIT;`: si un statement falla, la
 transacción se revierte completa.
 
 ---
@@ -46,6 +48,9 @@ psql -d reclutamiento -v ON_ERROR_STOP=1 -f migrations/002_seed_postgres.sql
 
 # 3) Banco de Talento / postulación espontánea
 psql -d reclutamiento -v ON_ERROR_STOP=1 -f migrations/003_banco_talento.sql
+
+# 4) Recuperación de contraseña
+psql -d reclutamiento -v ON_ERROR_STOP=1 -f migrations/004_password_resets.sql
 ```
 
 `ON_ERROR_STOP=1` es obligatorio: sin él, `psql` continúa tras un error y deja
@@ -57,6 +62,7 @@ la base en un estado parcial.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_schema_postgres.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_seed_postgres.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/003_banco_talento.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/004_password_resets.sql
 ```
 
 ---

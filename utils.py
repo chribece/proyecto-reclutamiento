@@ -1,7 +1,11 @@
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from typing import Callable, List
+
+
+# Ecuador continental no aplica horario de verano: UTC-5 todo el año.
+ZONA_ECUADOR = timezone(timedelta(hours=-5))
 
 
 # Funciones utilitarias
@@ -35,6 +39,14 @@ def formatear_fecha(fecha: datetime) -> str:
     if not fecha:
         return "N/A"
 
+    # PostgreSQL devuelve TIMESTAMPTZ con zona (aware) y `datetime.now()` es
+    # naive: restarlos lanzaba TypeError y rompía las pantallas de detalle.
+    if isinstance(fecha, datetime):
+        if fecha.tzinfo is not None:
+            fecha = fecha.astimezone().replace(tzinfo=None)
+    else:
+        fecha = datetime(fecha.year, fecha.month, fecha.day)
+
     hoy = datetime.now()
     diff = hoy - fecha
 
@@ -49,6 +61,19 @@ def formatear_fecha(fecha: datetime) -> str:
         return f"Hace {semanas} semana{'s' if semanas > 1 else ''}"
     else:
         return fecha.strftime("%d/%m/%Y")
+
+
+def formatear_fecha_ec(fecha) -> str:
+    """Fecha en hora de Ecuador (UTC-5) con formato dd/mm/aaaa.
+
+    PostgreSQL devuelve TIMESTAMPTZ con zona: se convierte antes de formatear
+    para que el candidato no vea la hora UTC ni un formato ISO crudo.
+    """
+    if not fecha:
+        return "N/A"
+    if isinstance(fecha, datetime) and fecha.tzinfo is not None:
+        fecha = fecha.astimezone(ZONA_ECUADOR)
+    return fecha.strftime("%d/%m/%Y")
 
 
 def validar_email(email: str) -> bool:
